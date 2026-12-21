@@ -1,6 +1,19 @@
 # Extension Configurator – prototype
 
-Open `index.html` in a browser. No build step and no server needed.
+**Live:** https://sarmadsalee.github.io/extension-configurator/
+
+A step-by-step configurator with a live **3D, 360° preview**: drag to orbit around the extension, scroll or pinch to zoom, use the camera presets (Garden, Front, Side, Top, Back) or the 360° auto-rotate. The preview also has a day / evening toggle, and **Share design** copies a link that reopens the exact configuration.
+
+### Running it locally
+The 3D view has to be served over http, because browsers block WebGL textures on `file://`. From this folder, run:
+
+```
+python -m http.server 8000
+```
+
+Then open http://localhost:8000. If you open `index.html` straight from disk, it still works but shows the 2D preview instead of 3D.
+
+No build step is needed. three.js r147 (MIT licence) is included in `vendor/`, so the page has no CDN dependency apart from Google Fonts.
 
 ## Steps
 1. Size: depth and width, with sliders. m² and the shell price update live.
@@ -11,7 +24,7 @@ Open `index.html` in a browser. No build step and no server needed.
 6. Interior: plastering, underfloor heating, radiator and lighting. The preview switches to the inside view.
 7. Quote: site questions, a full price breakdown and the contact form.
 
-The preview on the right redraws with the chosen materials every time an option changes.
+The 3D model (`scene3d.js`) is rebuilt from the chosen materials every time an option changes. When the camera swings behind the house, the house fades out so the 360° orbit is never blocked. Option cards and the interior view use lightweight SVG illustrations.
 
 ## Using your own product photos
 All material images are in `images/`:
@@ -24,7 +37,7 @@ images/trim/      alu.jpg, zinc.jpg
 images/overhang/  pvc.jpg, wood.jpg
 ```
 
-The current images are generated placeholder textures. To use your own, replace a file with your photo under the same name. Square, close-up material shots of about 512×512 px work best, because each image is used both as the card photo and as the texture in the live preview.
+The current images are generated placeholder textures. To use your own, replace a file with your photo under the same name. Use square, seamless (tileable) close-up material shots of about 512×512 px. Each image is used both as the card photo and as the texture wrapped onto the 3D model, where one image covers about 1 m of wall.
 
 ## Adding or changing products and prices
 Everything is set in the `GROUPS` object near the top of the `<script>` in `index.html`:
