@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Design your extension · 3D configurator</title>
+<meta name="claude:search" content="A 3D home-extension configurator. Pick size, facade (brick, Keralit, wood), roof, frames, doors and extras step by step and watch a 360-degree model update live with an instant price, then request a quote. Warm ivory and bronze design with day and evening lighting.">
 <meta name="description" content="Design your home extension in 3D: choose facade, roof, frames and extras, see it from every angle and get an instant price.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..500;1,9..144,300..500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -715,7 +716,7 @@ function setSpin(v){ state.spin=v; if(scene3dReady) Scene3D.setAutoRotate(v); do
 /* share link: the whole design lives in the URL hash */
 function saveHash(){
   const o={d:state.depth,w:state.width,s:state.sel,x:state.site};
-  history.replaceState(null,"","#"+btoa(unescape(encodeURIComponent(JSON.stringify(o)))));
+  try{ history.replaceState(null,"","#"+btoa(unescape(encodeURIComponent(JSON.stringify(o))))); }catch(e){}
 }
 function loadHash(){
   try{ const o=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1)))));
@@ -736,7 +737,7 @@ document.querySelectorAll("#cam button").forEach(b=>b.onclick=()=>{
   setSpin(false); Scene3D.preset(b.dataset.cam);
   document.querySelectorAll("#cam button:not(.spin)").forEach(x=>x.classList.toggle("on",x===b));
 });
-$("#share").onclick=async()=>{ saveHash(); try{ await navigator.clipboard.writeText(location.href); toast("<b>Link copied.</b> Anyone with it sees this exact design."); }catch(e){ prompt("Copy this link:",location.href); } };
+$("#share").onclick=async()=>{ saveHash(); try{ await navigator.clipboard.writeText(location.href); toast("<b>Link copied.</b> Anyone with it sees this exact design."); }catch(e){ toast("Copy this link from the address bar to share your design."); } };
 $("#next").onclick=()=>{
   if(state.step<STEPS.length-1) return go(state.step+1);
   const f=$("#quoteForm"); if(!f.reportValidity()) return;
