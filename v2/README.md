@@ -1,0 +1,21 @@
+# Aanbouw-configurator
+
+Open `index.html` met een dubbelklik. De pagina werkt zonder internet, installatie of webserver.
+Alleen "Afbeelding downloaden" en een deelbare link hebben een website of lokale server nodig
+(`python -m http.server 8000`, daarna http://localhost:8000).
+
+| Bestand | Inhoud |
+|---|---|
+| `config.js` | Producten, prijzen, maten en het adres voor offertes (`offerteUrl`) |
+| `index.html`, `style.css` | Opbouw en vormgeving |
+| `app.js` | Keuzes, prijs, fotovoorbeeld, delen, offerte |
+| `images/scene/` | Fotolagen (avond en dag) |
+| `images/cards/` | Foto's op de keuzekaarten |
+| `backup-2026-12-22/` | De vorige versie, volledig |
+
+**Prijzen:** alle bedragen in `config.js` zijn voorbeeldprijzen.
+
+**Offertes ontvangen:** vul `offerteUrl` in `config.js` in. De aanvraag komt daar binnen als JSON (POST).
+Zolang dit leeg is, wordt er niets verzonden.
+
+**Maten:** de foto beweegt bij breedte en hoogte een beetje mee, als indruk. Diepte zie je in de maten en de prijs.
