@@ -9,6 +9,8 @@ Alleen "Afbeelding downloaden" en een deelbare link hebben een website of lokale
 | `config.js` | Producten, prijzen, maten en het adres voor offertes (`offerteUrl`) |
 | `index.html`, `style.css` | Opbouw en vormgeving |
 | `app.js` | Keuzes, prijs, fotovoorbeeld, delen, offerte |
+| `rond.js` | 360°-weergave in 3D; wordt pas geladen na een klik op **360°** |
+| `vendor/` | Lettertype en three.js (MIT) |
 | `images/scene/` | Fotolagen (avond en dag) |
 | `images/cards/` | Foto's op de keuzekaarten |
 | `backup-2026-12-22/` | De vorige versie, volledig |
@@ -19,3 +21,7 @@ Alleen "Afbeelding downloaden" en een deelbare link hebben een website of lokale
 Zolang dit leeg is, wordt er niets verzonden.
 
 **Maten:** de foto beweegt bij breedte en hoogte een beetje mee, als indruk. Diepte zie je in de maten en de prijs.
+
+**360°:** sleep om te draaien, scroll of knijp om te zoomen. Het model volgt de echte breedte, diepte en hoogte en alle
+zichtbare keuzes. Het huis en de tuin zijn een impressie. Een link die je in 360° deelt, opent ook in 360°.
+Een nieuw product in `config.js` heeft ook een materiaal nodig in `rond.js` (`GEVEL` of `HOUT`).

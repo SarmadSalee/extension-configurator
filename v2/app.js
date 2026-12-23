@@ -6,7 +6,7 @@ const GROEPEN = ["type", "gevel", "deur", "kleur", "dak", "zijwand"];
 const start = () => ({
   breedte: C.maten.breedte.start, diepte: C.maten.diepte.start, hoogte: C.maten.hoogte.start,
   type: "steen", gevel: "steen", deur: "schuif", kleur: "antraciet", dak: "licht", zijwand: "ceder",
-  opties: C.opties.filter(o => o.aan).map(o => o.id), dag: false,
+  opties: C.opties.filter(o => o.aan).map(o => o.id), dag: false, rond: false,
 });
 let S = start(), dims = false, schoon = false;
 const get = (g, id = S[g]) => C[g].find(o => o.id === id);
@@ -85,9 +85,9 @@ function toon() {
     const b = $(`[data-hot="${h[0]}"]`); b.querySelector("em").textContent = h[4]();
     b.style.left = (h[0] === "zijwand" ? Math.min(791, h[1] + kx(812) - 812) : h[0] === "deur" || h[0] === "dak" ? h[1] : kx(h[1])) / 8.96 + "%"; b.style.top = ky(h[2]) / 7.56 + "%";
   });
-  $("#hots").hidden = schoon; $("#tfoto").setAttribute("aria-pressed", schoon);
+  $("#hots").hidden = schoon; $("#tfoto").setAttribute("aria-pressed", schoon && !S.rond);
   $("#tdag").setAttribute("aria-pressed", S.dag); $("#tmaat").setAttribute("aria-pressed", dims);
-  tekenMaten(); teken();
+  tekenMaten(); teken(); toonRond();
 }
 
 /* ---------- foto: lagen stapelen, daarna meebewegen met de maten ---------- */
@@ -195,6 +195,26 @@ function pasAan() { // foto vult het vlak, zoals object-fit: cover
 }
 new ResizeObserver(pasAan).observe($("#stage")); pasAan();
 
+/* ---------- 360°: rond.js en three.js worden pas geladen als ze nodig zijn ---------- */
+let rondKlaar = null, hintTimer;
+const script = src => new Promise((ok, nee) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); nee(new Error(src)); }; document.head.append(s); });
+const hintWeg = () => { clearTimeout(hintTimer); $("#hint").classList.remove("show"); };
+const laadRond = () => rondKlaar ||= (async () => {
+  if (!window.THREE) await script("vendor/three.min.js");
+  if (!THREE.OrbitControls) await script("vendor/OrbitControls.js");
+  if (!window.Rond) await script("rond.js");
+  try { Rond.start($("#rond"), hintWeg); } catch (e) { $("#rond").replaceChildren(); e.webgl = true; throw e; }
+})().catch(e => { rondKlaar = null; throw e; });
+async function toonRond() {
+  const k = $("#trond"), st = $("#stage"); k.setAttribute("aria-pressed", S.rond);
+  if (!S.rond) { if (st.classList.contains("in3d")) { st.classList.remove("in3d"); Rond.uit(); hintWeg(); } return; }
+  k.classList.add("bezig");
+  try { await laadRond(); } catch (e) { k.classList.remove("bezig"); if (S.rond) { S.rond = false; toon(); melding(e.webgl ? "360° werkt niet in deze browser. Je ziet de foto." : "De 360°-weergave kon niet worden geladen. Probeer het opnieuw."); } return; }
+  k.classList.remove("bezig"); if (!S.rond) return;
+  Rond.zet(S, dims ? [m(S.breedte) + " m", m(S.diepte) + " m", m(S.hoogte) + " m"] : null);
+  if (!st.classList.contains("in3d")) { st.classList.add("in3d"); Rond.aan(); $("#hint").classList.add("show"); clearTimeout(hintTimer); hintTimer = setTimeout(hintWeg, 6000); }
+}
+
 /* ---------- opslaan & delen ---------- */
 const pak = () => btoa(JSON.stringify({ ...S })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function lees(t) {
@@ -203,7 +223,7 @@ function lees(t) {
     for (const k in C.maten) if (Number.isFinite(+o[k])) n[k] = klem(k, +o[k]);
     for (const g of GROEPEN) if (get(g, o[g])) n[g] = o[g];
     if (Array.isArray(o.opties)) n.opties = C.opties.map(x => x.id).filter(x => o.opties.includes(x));
-    n.dag = !!o.dag; S = n; return true;
+    n.dag = !!o.dag; n.rond = !!o.rond; S = n; return true;
   } catch (e) { return false; }
 }
 const klem = (k, v) => { const o = C.maten[k]; return +(Math.min(o.max, Math.max(o.min, Math.round((v - o.min) / o.stap) * o.stap + o.min))).toFixed(2); };
@@ -224,7 +244,7 @@ $("#delen").onclick = () => {
     <div class="link"><input readonly aria-label="Link naar je ontwerp" value="${esc(l)}"><button class="btn pri" id="kopieer">Kopieer link</button></div>
     <div class="acts"><a class="btn sec2" target="_blank" rel="noopener" href="https://wa.me/?text=${t}">WhatsApp</a><a class="btn sec2" href="mailto:?subject=Mijn%20aanbouw&body=${t}">E-mail</a><button class="btn sec2" id="foto">Afbeelding downloaden</button></div>`);
   $("#kopieer").onclick = async e => { const i = dlg.querySelector("input"); i.select(); try { await navigator.clipboard.writeText(l); } catch (x) { document.execCommand("copy"); } e.target.textContent = "Gekopieerd"; };
-  $("#foto").onclick = () => { try { const a = document.createElement("a"); a.href = view.toDataURL("image/jpeg", .92); a.download = "mijn-aanbouw.jpg"; a.click(); } catch (e) { dlg.close(); melding("Downloaden werkt zodra de pagina op een website of lokale server staat."); } };
+  $("#foto").onclick = () => { try { const a = document.createElement("a"); a.href = S.rond && $("#stage").classList.contains("in3d") ? Rond.foto() : view.toDataURL("image/jpeg", .92); a.download = "mijn-aanbouw.jpg"; a.click(); } catch (e) { dlg.close(); melding("Downloaden werkt zodra de pagina op een website of lokale server staat."); } };
 };
 $("#offerte").onclick = () => {
   open(`<h2 id="dlgT">Offerte aanvragen</h2><p>Dit is jouw samenstelling. Vul je gegevens in voor een offerte op maat.</p>${tabel()}
@@ -268,10 +288,11 @@ document.addEventListener("click", e => {
     if (g === "type") { if (S.type !== id) Object.assign(S, { type: id }, get("type", id).kies); }
     else { if (g === "gevel" && S.type === "serre") { S.type = "steen"; if (S.dak === "glas") S.dak = "licht"; } S[g] = id; }
     toon();
-    if (g === "dak" && id !== "glas") melding(id === "licht" ? "De lichtstraat ligt op het dak en is van voren niet te zien." : "Van voren zie je geen verschil met dit dak.");
+    if (S.rond) { if (window.Rond && $("#stage").classList.contains("in3d")) Rond.kijk(g); }
+    else if (g === "dak" && id !== "glas") melding(id === "licht" ? "De lichtstraat ligt op het dak en is van voren niet te zien." : "Van voren zie je geen verschil met dit dak.", "Bekijk in 360°", async () => { S.rond = true; toon(); try { await laadRond(); Rond.kijk("dak"); } catch (x) {} });
   }
   if (b.dataset.optie) { const o = b.dataset.optie; S.opties = heeft(o) ? S.opties.filter(x => x !== o) : [...S.opties, o]; toon(); }
-  if (b.id === "reset") { S = start(); try { localStorage.removeItem("aanbouw"); } catch (x) {} history.replaceState(null, "", location.href.split("#")[0]); toon(); mobiel() ? scrollTo({ top: 0 }) : scr.scrollTo({ top: 0 }); }
+  if (b.id === "reset") { S = { ...start(), rond: S.rond }; try { localStorage.removeItem("aanbouw"); } catch (x) {} history.replaceState(null, "", location.href.split("#")[0]); toon(); mobiel() ? scrollTo({ top: 0 }) : scr.scrollTo({ top: 0 }); }
 });
 // pijltjestoetsen binnen een keuzegroep
 document.addEventListener("keydown", e => {
@@ -288,7 +309,8 @@ scr.addEventListener("input", maatInvoer); scr.addEventListener("change", maatIn
 scr.addEventListener("focusin", e => { if (e.target.type === "text") e.target.select(); });
 scr.addEventListener("focusout", e => { const k = e.target.dataset?.maat; if (k && e.target.type === "text") setTimeout(() => e.target.value = m(S[k]) + " m"); });
 // Fotorealistisch: schone foto zonder labels en maatlijnen; nogmaals klikken zet de labels terug
-$("#tfoto").onclick = () => { schoon = !schoon; if (schoon) dims = false; toon(); };
+$("#tfoto").onclick = () => { if (S.rond) { S.rond = false; return toon(); } schoon = !schoon; if (schoon) dims = false; toon(); };
+$("#trond").onclick = () => { S.rond = !S.rond; toon(); };
 $("#tdag").onclick = () => { S.dag = !S.dag; toon(); };
 $("#tmaat").onclick = () => { dims = !dims; toon(); };
 $("#tfull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $("#stage").requestFullscreen?.().catch(() => melding("Volledig scherm is hier niet toegestaan.")); };
