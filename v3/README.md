@@ -33,3 +33,6 @@ Een nieuw product in `config.js` heeft ook een materiaal nodig in `rond.js` (`GE
 **Binnenkant:** de knop **Binnenkant** staat altijd in de werkbalk. In de fotoweergave toont die een
 interieurafbeelding met de gekozen vloer, verwarming en verlichting; in 360° gaat de camera de aanbouw in
 en zie je dezelfde keuzes in 3D. Nogmaals klikken gaat terug naar de buitenkant.
+
+**Uitleg:** de knop **Uitleg** in de werkbalk opent een kort overzicht voor de klant: wat elke weergave doet
+en hoe je de foto, 360°, Binnenkant, Dag/Avond, Afmetingen, Full Screen en Offerte gebruikt. De tekst volgt de taalkeuze.

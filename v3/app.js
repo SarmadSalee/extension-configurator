@@ -131,6 +131,7 @@ function toon() {
   $("#hots").hidden = schoon || S.binnen; $("#tfoto").setAttribute("aria-pressed", schoon && !S.rond);
   $("#tdag").setAttribute("aria-pressed", S.dag); $("#tmaat").setAttribute("aria-pressed", dims);
   $("#tbin").setAttribute("aria-pressed", S.binnen); $("#tbin").setAttribute("aria-label", l.insideView); $("#tbin span").textContent = l.insideView;
+  $("#tuitleg span").textContent = l.uitleg; $("#tuitleg").setAttribute("aria-label", l.uitlegTitle);
   tekenMaten(); pasAan(); teken(); toonRond();
 }
 
@@ -170,6 +171,16 @@ const T = {
     opmerkingen: "Opmerkingen", stuur: "OFFERTE AANVRAGEN", terug: "Terug",
     sitevragen: "Klantvragen",
     test: "Testversie: nog niet verzonden", verzonden: "Bedankt, je aanvraag is verstuurd", fout: "Versturen is niet gelukt.",
+    uitleg: "Uitleg", uitlegTitle: "Zo werkt de configurator", uitlegIntro: "Stel links je aanbouw samen en bekijk het resultaat direct in het voorbeeld. Zo gebruik je de knoppen onder het voorbeeld:", uitlegSluit: "Sluiten",
+    uitlegStappen: [
+      ["Kies je aanbouw", "Kies stap voor stap je type, maten, gevel, deuren, dak, afwerking en binnenkant. De prijs onderaan wordt direct bijgewerkt."],
+      ["Bekijk de foto", "In de fotoweergave zie je je aanbouw zoals die eruit komt te zien. Tik op de labels in de foto om snel een onderdeel aan te passen. Druk nogmaals op Fotorealistisch voor een schone foto zonder labels."],
+      ["Draai in 360°", "Druk op 360° om je aanbouw in 3D van alle kanten te bekijken. Sleep om te draaien, scroll of knijp om te zoomen. Met de pijltjestoetsen en +/- werkt het ook."],
+      ["Kijk naar binnen", "Met Binnenkant zie je de gekozen vloer, verwarming en verlichting in de fotoweergave en in 360°. Nogmaals klikken gaat terug naar de buitenkant."],
+      ["Dag en avond", "Met Dag / Avond bekijk je je aanbouw in daglicht of in de avond met de lampen aan."],
+      ["Afmetingen en scherm", "Met Afmetingen tonen zie je de breedte, diepte en hoogte op het voorbeeld. Met Full Screen bekijk je het voorbeeld groot."],
+      ["Offerte of delen", "Vraag een offerte op maat aan of bewaar je ontwerp en deel het via een link. De getoonde prijzen zijn indicatief."],
+    ],
   },
   en: {
     title: "DESIGN YOUR EXTENSION",
@@ -190,6 +201,16 @@ const T = {
     opmerkingen: "Remarks", stuur: "REQUEST QUOTE", terug: "Back",
     sitevragen: "Site questions",
     test: "Test version: not yet sent", verzonden: "Thank you, your request has been sent", fout: "Sending failed.",
+    uitleg: "Help", uitlegTitle: "How the configurator works", uitlegIntro: "Design your extension on the left and see the result immediately in the preview. Here is how to use the buttons below the preview:", uitlegSluit: "Close",
+    uitlegStappen: [
+      ["Choose your extension", "Choose your type, dimensions, cladding, doors, roof, finishing and interior step by step. The price at the bottom updates instantly."],
+      ["See the photo", "The photo view shows your extension as it will look. Click the labels on the photo to change a part quickly. Press Photorealistic again for a clean photo without labels."],
+      ["Spin in 360°", "Press 360° to view your extension in 3D from every side. Drag to rotate, scroll or pinch to zoom. The arrow keys and +/- also work."],
+      ["Look inside", "Inside shows your selected floor, heating and lighting in the photo view and in 360°. Click again to go back outside."],
+      ["Day and evening", "Day / Evening shows your extension in daylight or in the evening with the lights on."],
+      ["Dimensions and screen", "Show dimensions puts width, depth and height on the preview. Full Screen shows the preview large."],
+      ["Quote or share", "Request a tailored quote or save your design and share it with a link. The prices shown are indicative."],
+    ],
   },
 };
 const kleurStr = (c, f) => `rgb(${c.map(v => Math.min(255, Math.round(v * f))).join()})`;
@@ -603,6 +624,10 @@ $("#tbin").onclick = () => { S.binnen = !S.binnen; toon(); };
 $("#tdag").onclick = () => { S.dag = !S.dag; toon(); };
 $("#tmaat").onclick = () => { dims = !dims; toon(); };
 $("#tfull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $("#stage").requestFullscreen?.().catch(() => melding("Volledig scherm is hier niet toegestaan.")); };
+$("#tuitleg").onclick = () => {
+  const l = T[S.lang];
+  open(`<h2 id="dlgT">${esc(l.uitlegTitle)}</h2><p>${esc(l.uitlegIntro)}</p><div class="uitleg">${l.uitlegStappen.map(([t, u], i) => `<div class="uitleg-item"><i>${i + 1}</i><div><b>${esc(t)}</b><small>${esc(u)}</small></div></div>`).join("")}</div><div class="acts"><button class="btn pri" data-dicht>${esc(l.uitlegSluit)}</button></div>`);
+};
 document.addEventListener("fullscreenchange", () => $("#tfull").setAttribute("aria-pressed", !!document.fullscreenElement));
 
 function zetTaal(t) {
