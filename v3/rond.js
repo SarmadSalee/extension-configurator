@@ -6,7 +6,7 @@
 THREE.ColorManagement.legacyMode = false; // kleurcodes kloppen dan met het scherm
 const T = THREE, PI = Math.PI, DIK = .3, RAND = .17, GOOT = 3.7;
 let el, svg, renderer, scene, cam, ctl, zon, hemel, binnen, lucht, huis, bouwsel = null;
-let S = null, labels = null, actief = false, vuil = true, nieuw = false, reis = null, draaiTot = 0, vorigeMaat = "", raf = 0, binnenStand = null;
+let S = null, labels = null, actief = false, vuil = true, nieuw = false, reis = null, draaiTot = 0, vorigeMaat = "", raf = 0, binnenStand = null, zoomDoel = null, zoomTijd = 90, vorigNu = 0;
 const spook = { huis: { m: [], o: 1 }, links: { m: [], o: 1 }, rechts: { m: [], o: 1 } };
 
 /* ---------- texturen ---------- */
@@ -355,7 +355,22 @@ function plek([az, pol, k]) { const r = afstand() * k, t = doel(); return new T.
 const binnenDoel = () => new T.Vector3(0, Math.min(1, S.hoogte * .38), S.diepte * .42);
 const binnenPlek = () => new T.Vector3(S.breedte * .32, Math.min(1.72, S.hoogte - .24), Math.max(.42, S.diepte - .38));
 function afstandInst() { if (!ctl) return; cam.fov = S.binnen ? 64 : 36; cam.updateProjectionMatrix(); if (S.binnen) { ctl.minDistance = .55; ctl.maxDistance = Math.max(3.6, S.diepte * 1.3); } else { ctl.minDistance = 4.5; ctl.maxDistance = 20; } }
-function ga(naar, t = doel()) { draaiTot = 0; ctl.autoRotate = false; const a = new T.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), b = new T.Spherical().setFromVector3(naar.clone().sub(t)); let dt = b.theta - a.theta; dt -= 2 * PI * Math.round(dt / (2 * PI)); b.theta = a.theta + dt; reis = { a, b, ta: ctl.target.clone(), tb: t, t0: performance.now(), ms: matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : 850 }; }
+function ga(naar, t = doel()) { draaiTot = 0; zoomDoel = null; ctl.autoRotate = false; const a = new T.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), b = new T.Spherical().setFromVector3(naar.clone().sub(t)); let dt = b.theta - a.theta; dt -= 2 * PI * Math.round(dt / (2 * PI)); b.theta = a.theta + dt; reis = { a, b, ta: ctl.target.clone(), tb: t, t0: performance.now(), ms: matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : 850 }; }
+// zoomen: scrollen, knijpen en +/- zetten alleen een doelafstand; beeld() schuift er elk frame vloeiend naartoe
+const straal = () => cam.position.distanceTo(ctl.target);
+function zoom(factor, tijd = 90) { reis = null; ctl.autoRotate = false; zoomTijd = tijd; zoomDoel = Math.min(ctl.maxDistance, Math.max(ctl.minDistance, (zoomDoel ?? straal()) * factor)); }
+function zoomInvoer(c, bijAanraken) {
+  c.addEventListener("wheel", e => {
+    e.preventDefault(); let d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1); if (e.ctrlKey) d *= 6; // ctrlKey = knijpen op een trackpad
+    if (!d) return; zoom(Math.exp(Math.max(-120, Math.min(120, d)) * .001)); bijAanraken();
+  }, { passive: false });
+  const vingers = new Map(); let vorige = 0;
+  const tussen = () => { const [a, b] = [...vingers.values()]; return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); };
+  const zet = e => vingers.set(e.pointerId, [e.clientX, e.clientY]), weg = e => { if (vingers.delete(e.pointerId) && vingers.size === 2) vorige = tussen(); };
+  c.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") return; zet(e); if (vingers.size === 2) { vorige = tussen(); bijAanraken(); } });
+  c.addEventListener("pointermove", e => { if (!vingers.has(e.pointerId)) return; zet(e); if (vingers.size !== 2) return; const nu = tussen(); zoom(vorige / nu, 45); vorige = nu; });
+  for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) c.addEventListener(n, weg);
+}
 function kijk(groep) { // draai alleen als de keuze nu niet goed te zien is
   if (!S) return;
   if (groep === "binnen") { afstandInst(); if (S.binnen) ga(binnenPlek(), binnenDoel()); else ga(plek(BLIK.tuin), doel()); return; }
@@ -379,6 +394,7 @@ function tekenMaten() {
 /* ---------- tekenen: alleen als er iets verandert ---------- */
 function beeld(nu) {
   if (!actief) return; raf = requestAnimationFrame(beeld);
+  const dt = Math.min(50, Math.max(0, nu - vorigNu)); vorigNu = nu;
   if (nieuw) { nieuw = false; const maat = [S.breedte, S.diepte, S.hoogte].join(); bouwAanbouw(); stemming();
     if (binnenStand === null) { binnenStand = !!S.binnen; afstandInst(); }
     else if (binnenStand !== !!S.binnen) { const nuBinnen = binnenStand = !!S.binnen; afstandInst(); if (nuBinnen) ga(binnenPlek(), binnenDoel()); else ga(plek(BLIK.tuin), doel()); }
@@ -386,6 +402,10 @@ function beeld(nu) {
     vorigeMaat = maat; renderer.shadowMap.needsUpdate = true; vuil = true; }
   if (reis) { const k = Math.min(1, Math.max(0, (nu - reis.t0) / reis.ms)), e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2, m = (a, b) => a + (b - a) * e; ctl.target.lerpVectors(reis.ta, reis.tb, e); cam.position.setFromSpherical(new T.Spherical(m(reis.a.radius, reis.b.radius), m(reis.a.phi, reis.b.phi), m(reis.a.theta, reis.b.theta))).add(ctl.target); if (k === 1) reis = null; vuil = true; }
   if (ctl.autoRotate && nu > draaiTot) ctl.autoRotate = false;
+  if (zoomDoel !== null) { // zelfde snelheid op elk scherm, ook bij 120 Hz of een gemist frame
+    const v = cam.position.clone().sub(ctl.target), l = v.length(); let n = l + (zoomDoel - l) * (1 - Math.exp(-dt / zoomTijd));
+    if (Math.abs(zoomDoel - n) < .002) { n = zoomDoel; zoomDoel = null; } cam.position.copy(ctl.target).add(v.setLength(n)); vuil = true;
+  }
   if (ctl.update()) vuil = true;
   // wat voor de camera staat wordt doorzichtig, zodat je de aanbouw rondom ziet
   const sx = S.breedte / 2 + .95, op = { huis: cam.position.z < .4 ? .1 : 1, links: cam.position.x < -sx - .3 ? .16 : 1, rechts: cam.position.x > sx + .3 ? .16 : 1 };
@@ -406,11 +426,14 @@ window.Rond = {
     renderer.shadowMap.autoUpdate = false; // schaduwen alleen opnieuw berekenen als het ontwerp verandert
     renderer.setPixelRatio(1); // vaste, lage pixelratio voor goede prestaties op elk scherm
     maakLucht(); maakTuin(); maakHuis();
-    ctl = new T.OrbitControls(cam, c); Object.assign(ctl, { enableDamping: true, dampingFactor: .16, enablePan: false, minDistance: 4.5, maxDistance: 20, minPolarAngle: .12, maxPolarAngle: 1.52, rotateSpeed: .5, autoRotateSpeed: 1.2 });
+    ctl = new T.OrbitControls(cam, c); Object.assign(ctl, { enableDamping: true, dampingFactor: .16, enablePan: false, enableZoom: false, minDistance: 4.5, maxDistance: 20, minPolarAngle: .12, maxPolarAngle: 1.52, rotateSpeed: .5, autoRotateSpeed: 1.2 });
+    ctl.touches.TWO = null; zoomInvoer(c, bijAanraken); // zoomen doen we zelf, OrbitControls doet alleen het draaien
+    ctl.addEventListener("change", () => { vuil = true; }); // ook tekenen als OrbitControls buiten beeld() om bijwerkt
     ctl.addEventListener("start", () => { reis = null; ctl.autoRotate = false; bijAanraken(); });
     c.addEventListener("keydown", e => {
       const s = new T.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), k = e.key;
-      if (k === "ArrowLeft") s.theta -= .12; else if (k === "ArrowRight") s.theta += .12; else if (k === "ArrowUp") s.phi = Math.max(.12, s.phi - .08); else if (k === "ArrowDown") s.phi = Math.min(1.52, s.phi + .08); else if (k === "+" || k === "=") s.radius = Math.max(ctl.minDistance, s.radius * .92); else if (k === "-") s.radius = Math.min(ctl.maxDistance, s.radius * 1.08); else return;
+      if (k === "+" || k === "=" || k === "-") { e.preventDefault(); zoom(k === "-" ? 1.08 : .92); bijAanraken(); return; }
+      if (k === "ArrowLeft") s.theta -= .12; else if (k === "ArrowRight") s.theta += .12; else if (k === "ArrowUp") s.phi = Math.max(.12, s.phi - .08); else if (k === "ArrowDown") s.phi = Math.min(1.52, s.phi + .08); else return;
       e.preventDefault(); reis = null; ctl.autoRotate = false; cam.position.setFromSpherical(s).add(ctl.target); vuil = true; bijAanraken();
     });
     c.addEventListener("webglcontextrestored", () => { nieuw = true; });
