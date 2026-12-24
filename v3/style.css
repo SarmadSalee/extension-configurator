@@ -93,6 +93,8 @@ h2 i{display:grid;place-items:center;flex:none;width:1.6rem;height:1.6rem;border
 .kleur{display:inline-flex;align-items:center;gap:.5rem;height:2.5rem;padding:0 .85rem 0 .38rem;border-radius:2rem;background:#fff;box-shadow:0 0 0 .1rem var(--line);text-align:left;font-size:.88rem;line-height:1.13rem;letter-spacing:-.012em;transition:box-shadow .15s}
 .kleur:hover{box-shadow:0 0 0 .12rem #93a9b0}
 .kleur i{width:1.66rem;height:1.66rem;border-radius:50%;flex:none;border:.1rem solid rgba(20,30,40,.14)}
+.kleur.kaal{padding:0 .95rem}
+.keuze .sub{margin-top:.95rem}
 .kleur small{margin-left:.3rem;font-size:.82rem;color:var(--mute)}
 .kleur[aria-checked=true]{box-shadow:0 0 0 .14rem var(--teal)}
 .kleur[aria-checked=true] i{box-shadow:0 0 0 .1rem #fff,0 0 0 .22rem var(--teal);border-color:transparent}
@@ -125,12 +127,13 @@ h2 i{display:grid;place-items:center;flex:none;width:1.6rem;height:1.6rem;border
 .reset{display:block;margin:1rem auto .4rem;color:var(--mute);text-decoration:underline;text-underline-offset:.2rem;font-size:.93rem}
 .flash h2{animation:fl 1.1s}
 @keyframes fl{30%{color:#2c8aa1}}
-.foot{flex:none;display:flex;justify-content:space-between;gap:1.2rem;height:8.5rem;padding:1.45rem 1.7rem 0;background:#fff;border-top:.1rem solid var(--line)}
+.foot{flex:none;display:flex;justify-content:space-between;gap:1.2rem;height:8.5rem;padding:1.2rem 1.7rem 0;background:#fff;border-top:.1rem solid var(--line)}
 .sum{min-width:0;flex:1}
 .s1{font-size:1.12rem;line-height:1.5rem;font-weight:600;letter-spacing:-.008em;color:var(--ink);white-space:nowrap}
 .s2{font-size:.84rem;line-height:1.2rem;margin-top:.35rem;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.012em}
 .s3{margin-top:.55rem;line-height:1.9rem;color:var(--mute);font-size:.93rem;white-space:nowrap}
 .s3 b{font-size:1.38rem;font-weight:700;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
+.s4{font-size:.8rem;line-height:1.1rem;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.012em}
 .cta{width:12rem;flex:none;display:flex;flex-direction:column;gap:.65rem}
 .btn{height:2.38rem;border-radius:.45rem;font-weight:600;font-size:.9rem;letter-spacing:0;white-space:nowrap;padding:0 .6rem;transition:background .15s}
 .pri{background:var(--teal);color:#fff}.pri:hover{background:var(--teal-d)}
@@ -146,10 +149,15 @@ dialog p{color:var(--mute);margin-bottom:1.4rem}
 .x:hover{background:#eef1f3}
 .lines{border-top:.1rem solid var(--line);margin-bottom:1.6rem}
 .lines div{display:flex;justify-content:space-between;gap:1.6rem;padding:.5rem 0;border-bottom:.1rem solid var(--line)}
+.lines .deel{margin-top:.7rem;font-weight:600;color:var(--ink);background:var(--bg);padding-left:.6rem;padding-right:.6rem}
+.lines div span:last-child{white-space:nowrap}
 .lines div:last-child{font-weight:600;color:var(--ink);font-size:1.3rem;border:0}
 .form{display:grid;grid-template-columns:1fr 1fr;gap:1rem 1.2rem}
 .form label{display:block;font-weight:500}
 .form .wide{grid-column:1/-1}
+.form .vink{display:flex;align-items:center;gap:.8rem;font-weight:400}
+.form .vink input{width:1.6rem;height:1.6rem;margin:0;padding:0;flex:none;accent-color:var(--teal)}
+.form .fout{margin:0;color:#a3271c;font-weight:600}
 .form input,.form textarea,.link input{display:block;width:100%;margin-top:.3rem;padding:.8rem 1rem;border:.1rem solid #cbd2d8;border-radius:.5rem;background:#fff;font-size:max(1.2rem,13px)}
 dialog .btn{height:3.6rem;font-size:1.2rem;padding:0 1.8rem}
 dialog .sub{font-size:1rem;margin:.4rem 0 .3rem}
@@ -192,13 +200,13 @@ dialog .sitevragen>.sub{margin-top:0}
   .kleuren{padding-top:.3rem}
   .opts{grid-template-columns:1fr}
   .foot{position:sticky;bottom:0;z-index:3;height:auto;padding:1rem 1.2rem;align-items:center}
-  .s1{white-space:normal;font-size:1rem;line-height:1.25rem}.s2{display:none}.s3{margin-top:.2rem}.s3 span{font-size:.8rem}
+  .s1{white-space:normal;font-size:1rem;line-height:1.25rem}.s2,.s4{display:none}.s3{margin-top:.2rem}.s3 span{font-size:.8rem}
   .btn{height:2.9rem}
   .cta{width:12.6rem;gap:.5rem}
   .hot{height:auto;padding:.45rem;font-size:.8rem;border-radius:50%}.hot span{display:none}
   .tools{bottom:.8rem;gap:.5rem}.tools button{font-size:0;gap:0;height:2.9rem;width:2.9rem;padding:0;justify-content:center;border-radius:50%}.tools svg{width:1.4rem;height:1.4rem}
   dialog{padding:1.4rem}.form{grid-template-columns:1fr}
-  .form input,.form textarea,.link input{font-size:16px}
+  .form input,.form textarea,.link input{font-size:16px}.kleur{height:2.9rem}
   .toast{left:50%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

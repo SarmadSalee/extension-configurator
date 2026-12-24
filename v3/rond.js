@@ -43,8 +43,17 @@ const M = {};
 const mat = (naam, f) => M[naam] ||= f();
 const std = o => new T.MeshStandardMaterial({ roughness: .85, metalness: 0, ...o });
 const effen = (hex, r = .8, me = 0) => mat("k" + hex + r + me, () => std({ color: hex, roughness: r, metalness: me }));
+const keralit = c => std({ roughness: .5, map: doek(512, 1024, 2, 1.12, (g, w, h) => { // gladde kunststof delen met een dubbele groef
+  g.fillStyle = rgb(c); g.fillRect(0, 0, w, h); const n = 8, p = h / n;
+  for (let i = 0; i < n; i++) { g.fillStyle = rgb(c, .42); g.fillRect(0, i * p, w, 7); g.fillStyle = rgb(c, 1.18); g.fillRect(0, i * p + 7, w, 5); g.fillStyle = rgb(c, .74); g.fillRect(0, i * p + p / 2, w, 4); }
+  korrel(g, w, h, 3000, .02);
+}) });
 const GEVEL = {
   steen: () => std({ map: steen([[222, 194, 150], [230, 205, 164], [212, 184, 140], [205, 180, 142], [236, 214, 176]], "#d3c8b6") }),
+  "steen-rood": () => std({ map: steen([[150, 78, 58], [163, 88, 66], [136, 68, 52], [156, 92, 72]], "#b3a79b") }),
+  "steen-zwart": () => std({ map: steen([[60, 58, 58], [72, 69, 68], [50, 49, 50], [66, 62, 60]], "#4c4a49") }),
+  "steen-wit": () => std({ map: steen([[232, 228, 219], [224, 219, 209], [238, 235, 228], [217, 211, 200]], "#d8d3c8") }),
+  "keralit-antraciet": () => keralit([72, 79, 86]), "keralit-zwart": () => keralit([42, 43, 46]), "keralit-creme": () => keralit([229, 219, 192]), "keralit-groen": () => keralit([66, 95, 76]),
   ceder: () => std({ map: planken([203, 142, 93], 8, false, .06), roughness: .7 }),
   donker: () => std({ map: planken([82, 71, 62], 8, false, .09), roughness: .75 }),
   stuc: () => std({ map: doek(512, 512, 2, 2, (g, w, h) => { g.fillStyle = "#efeeea"; g.fillRect(0, 0, w, h); korrel(g, w, h, 9000, .035); }), roughness: .95 }),
@@ -54,6 +63,11 @@ const gevelMat = id => mat("gevel-" + id, GEVEL[id] || GEVEL.steen);
 const schermMat = (id, kant) => { const m = mat(`scherm-${id}-${kant}`, () => std({ map: planken(HOUT[id] || HOUT.ceder, 14, true, .14), transparent: true })); if (!spook[kant].m.includes(m)) spook[kant].m.push(m); return m; };
 const profiel = () => { const h = { antraciet: 0x3f474f, zwart: 0x1b1d1e, wit: 0xf2f3f3 }[S.kleur] ?? new T.Color(window.CONFIG.kleur.find(k => k.id === S.kleur).hex).getHex(); return mat("prof" + h, () => std({ color: h, roughness: .42, metalness: .1, envMap: lucht.env, envMapIntensity: .5 })); };
 const glas = (soort = "raam") => mat("glas-" + soort, () => std({ color: 0xe6eff4, roughness: .04, metalness: .92, transparent: true, opacity: soort === "dak" ? .4 : .24, depthWrite: false, side: T.DoubleSide, envMap: lucht.env, envMapIntensity: 1 }));
+
+const METAAL = { aluminium: [0xc3c9ce, .35, .55], "aluminium-zwart": [0x1c1e20, .45, .3], zink: [0x7d8a93, .5, .45], pvc: [0xf0f1f0, .5, 0], zwart: [0x1f2123, .5, 0] };
+const metaal = id => mat("metaal-" + id, () => { const [color, roughness, metalness] = METAAL[id]; return std({ color, roughness, metalness, envMap: lucht.env, envMapIntensity: .7 }); });
+const OVERHANG = { "kunst-wit": () => effen(0xf1f2f1, .5), "kunst-zwart": () => effen(0x26282a, .5), hout: () => mat("ovhout", () => std({ map: planken([226, 219, 205], 8, true, .03, .35), roughness: .75 })) };
+const kanten = g => S.nvt[g] ? [] : S[g] === "beide" ? [-1, 1] : S[g] === "links" ? [-1] : S[g] === "rechts" ? [1] : []; // links = vanuit de tuin gezien
 
 /* ---------- bouwstenen ---------- */
 function meterUV(geo, w, h, d, x, y, z) { // textuur loopt in meters door over losse vlakken
@@ -78,6 +92,7 @@ function veelhoek(g, m, punten) { // vlak door 3 of 4 punten
   geo.setAttribute("position", new T.Float32BufferAttribute(i.flatMap(k => punten[k]), 3)); geo.computeVertexNormals();
   const o = new T.Mesh(geo, m); g.add(o); return o;
 }
+const p2 = m => mat("dubbel" + m.uuid, () => { const q = m.clone(); q.side = T.DoubleSide; return q; }); // zelfde materiaal, aan twee kanten zichtbaar
 const hulp = new T.Object3D();
 function blaadjes(g, plekken, kleur, maat) { // struiken: losse blaadjes op een bol
   const n = plekken.reduce((a, p) => a + p[4], 0), geo = new T.PlaneGeometry(maat, maat * 1.5), o = new T.InstancedMesh(geo, mat("blad" + kleur, () => std({ color: 0xffffff, side: T.DoubleSide, roughness: .9 })), n), c = new T.Color();
@@ -145,20 +160,40 @@ function raamwerk(g, p, x, w, y0, h, z, as = "z", d = .075) { // vast glas met k
   as === "z" ? vlak(g, glas(), w - 2 * d, h - 2 * d, x + w / 2, y0 + h / 2, z) : vlak(g, glas(), w - 2 * d, h - 2 * d, z, y0 + h / 2, x + w / 2, 0, PI / 2);
 }
 function pui(g, p, ow, oh, z) {
-  const n = S.deur === "schuif" ? 2 : 4, x0 = -ow / 2, greep = effen(0xc9cdd0, .3, .7);
+  const schuif = S.deur === "schuif" || S.deur === "4-deel", n = S.deur === "schuif" ? 2 : 4, dik = { kunststof: .035, hout: .02 }[S.materiaal] || 0, roeden = !S.nvt.roeden && S.roeden === "met", x0 = -ow / 2, greep = effen(0xc9cdd0, .3, .7);
   doos(g, p, ow, .05, .2, 0, oh - .025, z); doos(g, p, ow, .04, .2, 0, .02, z); for (const k of [-1, 1]) doos(g, p, .05, oh, .2, k * (ow / 2 - .025), oh / 2, z);
   const b = (ow - .1) / n, h = oh - .09;
   for (let i = 0; i < n; i++) {
-    const x = x0 + .05 + i * b, zz = z + (S.deur === "schuif" ? (i ? -.05 : .05) : 0), tuin = S.deur === "tuin", deur = tuin && (i === 1 || i === 2);
-    raamwerk(g, p, x, b, .04, h, zz, "z", S.deur === "schuif" ? .075 : .085);
-    if (tuin) { const o = deur ? .42 : .1, hh = h - o - .09; if (deur) doos(g, p, b - .1, .34, .05, x + b / 2, .27, zz); doos(g, p, .028, hh, .05, x + b / 2, .04 + o + hh / 2, zz); for (const k of [1, 2, 3]) doos(g, p, b - .12, .028, .05, x + b / 2, .04 + o + hh * k / 4, zz); }
+    const x = x0 + .05 + i * b, zz = z + (schuif ? ((n === 2 ? i : i === 1 || i === 2) ? -.05 : .05) : 0), tuin = S.deur === "tuin", deur = tuin && (i === 1 || i === 2);
+    raamwerk(g, p, x, b, .04, h, zz, "z", (schuif ? .075 : S.deur === "frans" && (i === 1 || i === 2) ? .11 : .085) + dik);
+    if (tuin || roeden) { const o = deur ? .42 : .1, hh = h - o - .09; if (deur) doos(g, p, b - .1, .34, .05, x + b / 2, .27, zz); if (roeden) { doos(g, p, .028, hh, .05, x + b / 2, .04 + o + hh / 2, zz); for (const k of [1, 2, 3]) doos(g, p, b - .12, .028, .05, x + b / 2, .04 + o + hh * k / 4, zz); } }
     if (S.deur === "vouw" && i % 2) for (const y of [.35, oh / 2, oh - .35]) buis(g, p, .018, .12, x, y, zz + .06);
   }
   const gr = (x, zz) => { doos(g, greep, .022, .24, .03, x, 1.05, zz + .075); };
-  if (S.deur === "schuif") gr(x0 + .05 + b - .04, z + .05); else { gr(-.045, z); gr(.045, z); }
+  if (S.deur === "schuif") gr(x0 + .05 + b - .04, z + .05); else { const q = schuif ? z - .05 : z; gr(-.045, q); gr(.045, q); }
+}
+// maat van de opening voor de lichtstraat
+function gatMaat(w, d) {
+  if (S.dak === "licht") return { b: Math.min(w * .5, 3.4), d: Math.min(d * .42, 1.5) };
+  if (S.dak === "rooflight-mono1-4") return { b: Math.min(w - 1, +S.monoDelen * .8), d: Math.min(d * .5, 1.5), n: +S.monoDelen };
+  if (S.dak === "rooflight-gable4-8") return { b: Math.min(w - 1, S.gableDelen / 2 * .85), d: Math.min(d * .55, 1.9), n: S.gableDelen / 2 };
+  return null;
+}
+const sedum = () => mat("sedum", () => std({ roughness: 1, map: doek(1024, 1024, 2, 2, (c, a, b) => {
+  c.fillStyle = "#6d7a3c"; c.fillRect(0, 0, a, b);
+  for (let i = 0; i < 9000; i++) { const t = rnd(); c.fillStyle = t < .62 ? `hsl(${rnd(68, 98)},${rnd(28, 48)}%,${rnd(24, 46)}%)` : t < .86 ? `hsl(${rnd(4, 22)},${rnd(35, 55)}%,${rnd(28, 44)}%)` : `hsl(${rnd(46, 56)},${rnd(50, 70)}%,${rnd(48, 62)}%)`; c.beginPath(); c.arc(rnd(a), rnd(b), rnd(2, 8), 0, 7); c.fill(); }
+}) }));
+function overhangdeel(g, w, d, h) { // steekt 60 cm uit boven de pui
+  if (S.overhang === "geen") return;
+  const m = OVERHANG[S.overhang](), epdm = effen(0x4b4e52, .9), y = h - RAND / 2, u = .6, W = w + .1;
+  doos(g, [m, m, epdm, m, m, m], W, RAND, u, 0, y, d + .05 + u / 2);
+  if (!S.nvt.dakbekleding) { const r = metaal(S.dakbekleding), yb = h + .02; doos(g, r, W + .04, .07, .05, 0, yb, d + .05 + u); for (const k of [-1, 1]) doos(g, r, .05, .07, u, k * (W / 2), yb, d + .05 + u / 2); }
+  const n = +S.overhangSpots, sm = licht("ovspot", 0xffe0ac, .8, 2.6); for (let i = 0; i < n; i++) { const x = -w / 2 + w * (i + .5) / n; buis(g, effen(0xcfcac0, .5), .058, .01, x, h - RAND - .004, d + .37); buis(g, sm, .042, .012, x, h - RAND - .008, d + .37);
+    if (!S.dag) { const gm = mat("gloedspot", () => { const q = new T.MeshBasicMaterial({ map: cirkelGloed("255,190,110", .5), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, opacity: .5 }); q.map.repeat.set(1, 1); q.userData.heel = true; return q; }); vlak(g, gm, 1.1, 1.3, x, .024, d + .5, -PI / 2).renderOrder = 2; } }
 }
 function dakdeel(g, w, d, h) {
-  const p = profiel(), rand = effen(0x3d454d, .5, .1), epdm = mat("epdm", () => std({ roughness: .9, map: doek(512, 512, 3, 3, (c, a, b) => { c.fillStyle = "#4b4e52"; c.fillRect(0, 0, a, b); korrel(c, a, b, 9000, .05); c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(0, 0, 3, b); }) })), plafond = effen(0xf4f1ea, .95);
+  overhangdeel(g, w, d, h);
+  const p = profiel(), rand = S.nvt.dakbekleding ? effen(0x3d454d, .5, .1) : metaal(S.dakbekleding), epdm = S.groendak === "sedum" && !S.nvt.groendak ? sedum() : mat("epdm", () => std({ roughness: .9, map: doek(512, 512, 3, 3, (c, a, b) => { c.fillStyle = "#4b4e52"; c.fillRect(0, 0, a, b); korrel(c, a, b, 9000, .05); c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(0, 0, 3, b); }) })), plafond = effen(0xf4f1ea, .95);
   const y = h - RAND / 2, W = w + .1;
   if (S.dak === "glas") {
     const op = .38, yv = h - .02, ya = yv + op, n = Math.max(4, Math.round(w / .85));
@@ -168,18 +203,28 @@ function dakdeel(g, w, d, h) {
     for (const k of [-1, 1]) { doos(g, p, .1, RAND, d, k * (w / 2 - .02), y, d / 2); veelhoek(g, glas(), [[k * w / 2, yv, d], [k * w / 2, yv, .05], [k * w / 2, ya, .05]]); }
     return;
   }
-  const gat = S.dak === "licht" ? { b: Math.min(w * .5, 3.4), d: Math.min(d * .42, 1.5) } : null, dek = [rand, rand, epdm, plafond, rand, rand], dl = (b, dd, x, z) => doos(g, dek, b, RAND - .03, dd, x, y - .015, z);
+  const gat = gatMaat(w, d), boei = effen(0x3d454d, .5, .1), dek = [boei, boei, epdm, plafond, boei, boei], dl = (b, dd, x, z) => doos(g, dek, b, RAND - .03, dd, x, y - .015, z);
   if (!gat) dl(w, d, 0, d / 2);
   else {
     const zb = (w - gat.b) / 2, vb = (d - gat.d) / 2; dl(zb, d, -w / 2 + zb / 2, d / 2); dl(zb, d, w / 2 - zb / 2, d / 2); dl(gat.b, vb, 0, vb / 2); dl(gat.b, vb, 0, d - vb / 2);
     const o = .14, by = h - .03 + o / 2, x = gat.b / 2, z = gat.d / 2, m = d / 2;
     for (const k of [-1, 1]) { doos(g, p, gat.b + .16, o, .08, 0, by, m + k * (z + .04)); doos(g, p, .08, o, gat.d + .16, k * (x + .04), by, m); }
+    if (S.dak === "rooflight-mono1-4") { // één schuin glasvlak, hoog aan de kant van het huis
+      const yo = by + o / 2, yh = yo + gat.d * .34, gd = glas("dak"), a = m - z - .03, v = m + z + .04;
+      veelhoek(g, gd, [[-x, yo + .02, v], [x, yo + .02, v], [x, yh, a], [-x, yh, a]]); doos(g, p, gat.b + .16, yh - yo, .06, 0, (yo + yh) / 2, a - .03);
+      for (const k of [-1, 1]) veelhoek(g, p2(p), [[k * (x + .04), yo, v], [k * (x + .04), yo, a], [k * (x + .04), yh, a]]);
+      for (let i = 0; i <= gat.n; i++) { const q = -x + gat.b * i / gat.n; staaf(g, p, [q, yo + .02, v], [q, yh, a], .055); } staaf(g, p, [-x, yh, a], [x, yh, a], .06); staaf(g, p, [-x, yo + .02, v], [x, yo + .02, v], .05);
+    } else if (S.dak === "rooflight-gable4-8") { // zadeldak: twee glasvlakken met een nok over de breedte
+      const yo = by + o / 2, yt = yo + z * .75, gd = glas("dak");
+      for (const q of [-1, 1]) { veelhoek(g, gd, [[-x, yo, m + q * z], [x, yo, m + q * z], [x, yt, m], [-x, yt, m]]); for (let i = 0; i <= gat.n; i++) { const a = -x + gat.b * i / gat.n; staaf(g, p, [a, yo, m + q * (z + .02)], [a, yt, m], .05); } staaf(g, p, [-x, yo, m + q * (z + .02)], [x, yo, m + q * (z + .02)], .05); }
+      staaf(g, p, [-x - .03, yt, m], [x + .03, yt, m], .07); for (const k of [-1, 1]) veelhoek(g, gd, [[k * x, yo, m + z], [k * x, yo, m - z], [k * x, yt, m]]);
+    } else {
     const yo = by + o / 2, yt = yo + gat.d * .3, nk = Math.max(0, x - z * .8), gd = glas("dak"); // schilddakje van glas
     veelhoek(g, gd, [[-x, yo, m + z], [x, yo, m + z], [nk, yt, m], [-nk, yt, m]]); veelhoek(g, gd, [[x, yo, m - z], [-x, yo, m - z], [-nk, yt, m], [nk, yt, m]]);
     for (const k of [-1, 1]) { veelhoek(g, gd, [[k * x, yo, m + z], [k * x, yo, m - z], [k * nk, yt, m]]); for (const q of [-1, 1]) staaf(g, p, [k * x, yo, m + q * z], [k * nk, yt, m], .045); }
-    staaf(g, p, [-nk, yt, m], [nk, yt, m], .055); const n = Math.max(2, Math.round(nk * 2 / .75)); for (let i = 0; i <= n; i++) { const a = -nk + 2 * nk * i / n; for (const q of [-1, 1]) staaf(g, p, [a, yt, m], [a, yo, m + q * z], .035); }
+    staaf(g, p, [-nk, yt, m], [nk, yt, m], .055); const n = Math.max(2, Math.round(nk * 2 / .75)); for (let i = 0; i <= n; i++) { const a = -nk + 2 * nk * i / n; for (const q of [-1, 1]) staaf(g, p, [a, yt, m], [a, yo, m + q * z], .035); } }
   }
-  doos(g, rand, W, RAND + .05, .07, 0, y + .025, d + .015); for (const k of [-1, 1]) doos(g, rand, .07, RAND + .05, d, k * (w / 2 + .015), y + .025, d / 2);
+  if (S.overhang === "geen") doos(g, rand, W, RAND + .05, .07, 0, y + .025, d + .015); for (const k of [-1, 1]) doos(g, rand, .07, RAND + .05, d, k * (w / 2 + .015), y + .025, d / 2);
 }
 function interieur(g, w, d, hw, open) {
   const vloerMat = {
@@ -214,7 +259,7 @@ function interieur(g, w, d, hw, open) {
   const px = w / 2 - .6, pz = .45; if (d > 1.9) { buis(g, effen(0x3a3d40, .7), .15, .36, px, .19, pz, .19); blaadjes(g, [[px, .95, pz, .42, 150]], 0x4d7040, .13); }
   // verwarming: radiator(en), warmtepomp of vloerverwarmingsverdeler
   const verw = S.insideVerwarming, wit = effen(0xf3f2ef, .55), grijs = effen(0x8a8d8f, .5), koper = effen(0xb8734f, .4, .5), blauw = effen(0x4e7794, .5);
-  if (verw === "radiatoren") for (const k of [-1, 1]) {
+  if (verw === "radiatoren") for (const k of kanten("radiatorPlek")) {
     const x = k * (w / 2 - DIK - .045), z = d - .62, rw = Math.min(.95, d * .34), rh = .58, y0 = .16;
     doos(g, wit, .075, rh, rw, x, y0 + rh / 2, z);
     for (let i = 0; i < 14; i++) doos(g, grijs, .012, rh - .1, .022, x - k * .042, y0 + rh / 2, z - rw / 2 + .08 + i * (rw - .16) / 13);
@@ -225,7 +270,7 @@ function interieur(g, w, d, hw, open) {
     doos(g, grijs, .02, .05, lw - .12, x - .105, y - .085, z);
     doos(g, effen(0x6fb6d8, .3, .4), .014, .055, .12, x - .106, y + .07, z - lw * .22);
     doos(g, wit, .04, .11, .14, w / 2 - DIK - .02, 1.3, d * .25); doos(g, effen(0x7fb6c4, .3, .3), .014, .05, .07, w / 2 - DIK - .046, 1.31, d * .25);
-  } else {
+  } else if (verw === "vloerverwarming") {
     const x = -w / 2 + DIK + .06, z = d - .52, y = .43, mw = .46, mh = .52;
     doos(g, wit, .09, mh, mw, x, y, z);
     for (let i = 0; i < 6; i++) doos(g, i % 2 ? koper : blauw, .012, mh - .12, .024, x + .052, y, z - mw / 2 + .08 + i * (mw - .16) / 5);
@@ -234,11 +279,13 @@ function interieur(g, w, d, hw, open) {
   // plafondverlichting
   const verlicht = S.insideVerlichting, spil = verlicht === "dimbaar" ? 0xffc27a : verlicht === "bright-spot" ? 0xfff4e2 : 0xffe0b0;
   const spMat = licht("binnen-" + verlicht, spil, verlicht === "bright-spot" ? .35 : .25, verlicht === "dimbaar" ? 1.05 : verlicht === "bright-spot" ? 2.9 : 1.9), ring = effen(0xd9d4cb, .5);
+  const gat = gatMaat(w, d), za = gat ? Math.max(.25, (d - gat.d) / 4) : d * .3, zv = gat ? d - Math.max(.45, (d - gat.d) / 4) : d * .72; // lampen blijven naast de lichtstraat
   let plekken;
-  if (verlicht === "bright-spot") plekken = [[-w * .16, d * .55, .078], [w * .16, d * .55, .078]];
-  else if (verlicht === "spots") plekken = [0, 1, 2, 3, 4, 5].map(i => [(i % 3 - 1) * w * .3, i < 3 ? d * .3 : d * .72, .046]);
-  else plekken = [[-w * .24, d * .34, .052], [w * .24, d * .34, .052], [-w * .24, d * .72, .052], [w * .24, d * .72, .052]];
+  if (verlicht === "bright-spot") plekken = [[-w * .16, gat ? zv : d * .55, .078], [w * .16, gat ? zv : d * .55, .078]];
+  else if (verlicht === "spots") plekken = [0, 1, 2, 3, 4, 5].map(i => [(i % 3 - 1) * w * .3, i < 3 ? za : zv, .046]);
+  else plekken = [[-w * .24, za, .052], [w * .24, za, .052], [-w * .24, zv, .052], [w * .24, zv, .052]];
   for (const [x, z, r] of plekken) { buis(g, ring, r + .028, .008, x, hw - .004, z); buis(g, spMat, r, .012, x, hw - .012, z); }
+  for (const k of kanten("lichtpunt")) { const x = k * w * .36, z = d * .5; buis(g, zwart, .15, .07, x, hw - .035, z); buis(g, licht("lichtpunt", 0xffe2b4, .6, 2.2), .135, .012, x, hw - .074, z); }
   if (verlicht === "dimbaar") { const dx = -w / 2 + DIK + .03, dz = d * .28; doos(g, wit, .03, .16, .12, dx, 1.35, dz); buis(g, effen(0x2b2e31, .5), .04, .028, dx + .032, 1.36, dz).rotation.z = PI / 2; }
   // gordijnen
   const gm = mat("gordijn", () => std({ roughness: 1, map: doek(256, 8, .5, 1, (c, a, b) => { for (let x = 0; x < a; x++) { c.fillStyle = rgb([214, 211, 206], .84 + .16 * Math.sin(x / a * 2 * PI * 5)); c.fillRect(x, 0, 1, b); } }) }));
@@ -249,31 +296,29 @@ const licht = (naam, k, dag, avond) => { const m = mat("licht-" + naam, () => st
 
 function bouwAanbouw() {
   if (bouwsel) { scene.remove(bouwsel); bouwsel.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
-  zaad = 4242; const g = bouwsel = new T.Group(), w = S.breedte, d = S.diepte, h = S.hoogte, hw = h - RAND, serre = S.type === "serre", p = profiel(), heeft = o => S.opties.includes(o), wandB = mat("wand", () => std({ color: 0xe9e2d6, roughness: .95 }));
+  zaad = 4242; const g = bouwsel = new T.Group(), w = S.breedte, d = S.diepte, h = S.hoogte, hw = h - RAND, serre = S.type === "serre", p = profiel(), wandB = mat("wand", () => std({ color: 0xe9e2d6, roughness: .95 }));
   const ow = w * .655, oh = open_h(), pb = (w - ow) / 2;
   if (serre) {
     const n = Math.max(2, Math.round(d / 1)), b = d / n; for (const k of [-1, 1]) { for (let i = 0; i < n; i++) raamwerk(g, p, i * b, b, 0, hw, k * (w / 2 - .05), "x"); doos(g, p, .11, hw, .11, k * (w / 2 - .055), hw / 2, d - .055); }
     for (const k of [-1, 1]) for (const i of [0, 1]) raamwerk(g, p, k < 0 ? -w / 2 + i * pb / 2 : ow / 2 + i * pb / 2, pb / 2, 0, hw, d - .1);
     doos(g, p, ow, hw - oh, .11, 0, (hw + oh) / 2, d - .1); pui(g, p, ow, oh, d - .1);
   } else {
-    const b = gevelMat(S.gevel);
+    const b = gevelMat(S.gevelId);
     doos(g, [wandB, b, b, b, b, b], DIK, hw, d, -w / 2 + DIK / 2, hw / 2, d / 2); doos(g, [b, wandB, b, b, b, b], DIK, hw, d, w / 2 - DIK / 2, hw / 2, d / 2);
     for (const k of [-1, 1]) doos(g, [b, b, b, b, b, wandB], pb - DIK, hw, DIK, k * (ow / 2 + (pb - DIK) / 2), hw / 2, d - DIK / 2);
     doos(g, [b, b, b, b, b, wandB], ow, hw - oh, DIK, 0, (hw + oh) / 2, d - DIK / 2); pui(g, p, ow, oh, d - .13);
   }
   dakdeel(g, w, d, h);
-  const zink = effen(0x3d454d, .45, .2);
-  if (!serre) for (const k of [-1, 1]) { const x = k * (w / 2 - .19), z = d + .08; buis(g, zink, .042, hw - .1, x, (hw - .1) / 2, z); doos(g, zink, .13, .16, .11, x, hw - .1, z); for (const y of [.5, 1.5]) buis(g, zink, .05, .04, x, y, z); }
+  const zink = metaal(S.afvoerpijp);
+  for (const k of kanten("afvoerPlek")) { const x = k * (w / 2 - .19), z = d + .08; buis(g, zink, .042, hw - .1, x, (hw - .1) / 2, z); doos(g, zink, .13, .16, .11, x, hw - .1, z); for (const y of [.5, 1.5]) buis(g, zink, .05, .04, x, y, z); }
   // wandlampen met gloed op de gevel
-  if (heeft("wand") && !serre) for (const k of [-1, 1]) {
+  for (const k of kanten("buitenlamp")) {
     const x = k * (ow / 2 + pb * .47), y = Math.min(1.85, hw - .6); doos(g, effen(0x202225, .4, .3), .09, .2, .1, x, y, d + .06);
     for (const v of [-1, 1]) { const m = licht("lamp", 0xffd08a, .3, 2.2); doos(g, m, .06, .006, .07, x, y + v * .103, d + .06, false);
       if (!S.dag) { const gm = mat("gloed", () => { const q = new T.MeshBasicMaterial({ map: cirkelGloed("255,178,92", .92), transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false }); q.map.repeat.set(1, 1); q.userData.heel = true; return q; }); const o = vlak(g, gm, 1, 1, x, y + v * .45, d + .012); if (v < 0) o.rotation.z = PI; o.renderOrder = 2; } }
   }
-  // spots
-  if (heeft("spots")) { const m = licht("spot", 0xffe3b5, .8, 2.4); for (let i = 0; i < 6; i++) { const x = (i % 3 - 1) * w * .32, z = i < 3 ? d * .14 : d * .84; if (S.dak === "glas") doos(g, m, .07, .012, .07, x, h - RAND - .006, i < 3 ? .12 : d - .05, false); else buis(g, m, .045, .012, x, hw - .004, z); } }
-  if (heeft("stroom")) { const x = ow / 2 + pb * .3; doos(g, effen(0x2b2e31, .5), .16, .09, .05, x, .45, d + .025); for (const k of [-1, 1]) doos(g, effen(0x4a4e52, .5), .06, .06, .01, x + k * .038, .45, d + .053); }
-  if (heeft("kraan")) { const x = -ow / 2 - pb * .3, m = effen(0xc0c4c7, .25, .8); buis(g, m, .02, .12, x, .6, d + .06).rotation.x = PI / 2; buis(g, m, .016, .09, x, .56, d + .11); buis(g, effen(0x2f6fb0, .5), .04, .015, x, .64, d + .08); }
+  if (S.stopcontact !== "geen") for (const q of kanten("stopcontactPlek")) { const x = q * (ow / 2 + pb * .25), dub = S.stopcontact === "dubbel"; doos(g, effen(0xe9eaea, .5), dub ? .16 : .09, .09, .05, x, .45, d + .025); for (const k of dub ? [-1, 1] : [0]) doos(g, effen(0x4a4e52, .5), .06, .06, .01, x + k * .038, .45, d + .053); }
+  for (const q of kanten("kraan")) { const x = q * (ow / 2 + pb * .52), m = effen(0xc0c4c7, .25, .8); buis(g, m, .02, .12, x, .6, d + .06).rotation.x = PI / 2; buis(g, m, .016, .09, x, .56, d + .11); buis(g, effen(0x2f6fb0, .5), .04, .015, x, .64, d + .08); }
   interieur(g, w, d, hw, w * .62);
   // terras, borders, zijwanden (houten schermen zoals op de foto)
   const tegel = mat("tegel", () => std({ roughness: .8, map: doek(1024, 1024, 2, 2, (c, a, b) => { for (let i = 0; i < 4; i++) { const x = i % 2 * a / 2, y = (i >> 1) * b / 2; c.fillStyle = rgb([164, 152, 146], rnd(.95, 1.04)); c.fillRect(x, y, a / 2, b / 2); for (let k = 0; k < 40; k++) { c.fillStyle = `rgba(${rnd() < .5 ? "90,80,78" : "215,205,200"},.035)`; c.beginPath(); c.ellipse(x + rnd(a / 2), y + rnd(b / 2), rnd(20, 120), rnd(10, 50), rnd(3), 0, 7); c.fill(); } } c.strokeStyle = "rgba(60,54,52,.8)"; c.lineWidth = 5; for (const v of [0, .5, 1]) { c.beginPath(); c.moveTo(v * a, 0); c.lineTo(v * a, b); c.moveTo(0, v * b); c.lineTo(a, v * b); c.stroke(); } korrel(c, a, b, 9000, .05); }) }));
@@ -297,9 +342,9 @@ function stemming() {
   const d = S.dag; lucht.bol.material.map = d ? lucht.dag : lucht.avond; scene.fog.color.set(d ? 0xdde8f0 : 0xb4bfda);
   hemel.color.set(d ? 0xeaf2fb : 0xcdd3ea); hemel.groundColor.set(d ? 0xb9b2a4 : 0x8d8076); hemel.intensity = d ? .72 : .5;
   zon.color.set(d ? 0xfff2de : 0xb6c4ee); zon.intensity = d ? .66 : .16;
-  const spots = S.opties.includes("spots"), v = S.insideVerlichting; binnen.position.set(0, S.hoogte - .55, S.diepte * .55); binnen.distance = 6 + S.breedte * .6;
+  const v = S.insideVerlichting; binnen.position.set(0, S.hoogte - .55, S.diepte * .55); binnen.distance = 6 + S.breedte * .6;
   binnen.color.set(v === "dimbaar" ? 0xffb670 : 0xffd6a0);
-  binnen.intensity = (d ? (v === "dimbaar" ? .22 : v === "spots" ? .55 : .5) : (v === "dimbaar" ? .62 : v === "spots" ? 1.45 : 1.28)) * (S.binnen ? 1.2 : 1) * (spots ? 1.15 : 1);
+  binnen.intensity = (d ? (v === "dimbaar" ? .22 : v === "spots" ? .6 : .5) : (v === "dimbaar" ? .62 : v === "spots" ? 1.55 : 1.28)) * (S.binnen ? 1.2 : 1);
 }
 
 /* ---------- camera ---------- */
@@ -316,7 +361,7 @@ function kijk(groep) { // draai alleen als de keuze nu niet goed te zien is
   if (groep === "binnen") { afstandInst(); if (S.binnen) ga(binnenPlek(), binnenDoel()); else ga(plek(BLIK.tuin), doel()); return; }
   if (S.binnen) return;
   const v = cam.position.clone().sub(ctl.target), s = new T.Spherical().setFromVector3(v);
-  if (groep === "dak") { if (s.phi > 1.02) ga(plek(BLIK.boven)); } else if (Math.abs(s.theta) > 1.15 || s.phi < .95) ga(plek(groep === "deur" ? BLIK.voor : BLIK.tuin));
+  if (groep === "dak") { if (s.phi > 1.02 || Math.abs(s.theta) > 1.6) ga(plek(BLIK.boven)); } else if (Math.abs(s.theta) > 1.15 || s.phi < .95) ga(plek(groep === "deur" ? BLIK.voor : BLIK.tuin));
 }
 
 /* ---------- maatlijnen ---------- */
@@ -371,7 +416,7 @@ window.Rond = {
     c.addEventListener("webglcontextrestored", () => { nieuw = true; });
     new ResizeObserver(maatVlak).observe(el);
   },
-  zet(keuzes, maten) { S = { ...keuzes, opties: [...keuzes.opties] }; labels = maten; nieuw = true; },
+  zet(keuzes, maten) { S = { ...keuzes }; labels = maten; nieuw = true; },
   aan() {
     if (actief) return; actief = true; maatVlak();
     if (!vorigeMaat) { afstandInst(); binnenStand = !!S.binnen; if (S.binnen) { cam.position.copy(binnenPlek()); ctl.target.copy(binnenDoel()); } else { cam.position.copy(plek(BLIK.tuin)); ctl.target.copy(doel()); if (!matchMedia("(prefers-reduced-motion:reduce)").matches) { ctl.autoRotate = true; draaiTot = performance.now() + 15000; } } } // één kort rondje bij openen
