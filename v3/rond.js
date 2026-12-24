@@ -48,6 +48,15 @@ const keralit = c => std({ roughness: .5, map: doek(512, 1024, 2, 1.12, (g, w, h
   for (let i = 0; i < n; i++) { g.fillStyle = rgb(c, .42); g.fillRect(0, i * p, w, 7); g.fillStyle = rgb(c, 1.18); g.fillRect(0, i * p + 7, w, 5); g.fillStyle = rgb(c, .74); g.fillRect(0, i * p + p / 2, w, 4); }
   korrel(g, w, h, 3000, .02);
 }) });
+const latten = staand => std({ roughness: .75, map: doek(1024, 1024, staand ? 1 : 2.4, staand ? 2.4 : 1, (g, w, h) => { // open latten met donkere tussenruimte
+  if (staand) { g.translate(w, 0); g.rotate(PI / 2); }
+  const n = 11, p = h / n; g.fillStyle = "#1d1916"; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const b = p * .78; g.fillStyle = rgb([190, 146, 98], rnd(.9, 1.08)); g.fillRect(0, i * p, w, b);
+    for (let k = 0; k < 26; k++) { g.fillStyle = rnd() < .6 ? `rgba(50,28,8,${rnd(.12)})` : `rgba(255,235,205,${rnd(.12)})`; g.fillRect(0, i * p + rnd(b - 2), w, rnd(1, 2.5)); }
+    g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(0, i * p, w, 3); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, i * p + b - 4, w, 4);
+  }
+}) });
 const GEVEL = {
   steen: () => std({ map: steen([[222, 194, 150], [230, 205, 164], [212, 184, 140], [205, 180, 142], [236, 214, 176]], "#d3c8b6") }),
   "steen-rood": () => std({ map: steen([[150, 78, 58], [163, 88, 66], [136, 68, 52], [156, 92, 72]], "#b3a79b") }),
@@ -55,6 +64,7 @@ const GEVEL = {
   "steen-wit": () => std({ map: steen([[232, 228, 219], [224, 219, 209], [238, 235, 228], [217, 211, 200]], "#d8d3c8") }),
   "keralit-antraciet": () => keralit([72, 79, 86]), "keralit-zwart": () => keralit([42, 43, 46]), "keralit-creme": () => keralit([229, 219, 192]), "keralit-groen": () => keralit([66, 95, 76]),
   ceder: () => std({ map: planken([203, 142, 93], 8, false, .06), roughness: .7 }),
+  "frake-h": () => latten(false), "frake-v": () => latten(true),
   donker: () => std({ map: planken([82, 71, 62], 8, false, .09), roughness: .75 }),
   stuc: () => std({ map: doek(512, 512, 2, 2, (g, w, h) => { g.fillStyle = "#efeeea"; g.fillRect(0, 0, w, h); korrel(g, w, h, 9000, .035); }), roughness: .95 }),
 };
@@ -232,7 +242,7 @@ function interieur(g, w, d, hw, open) {
     tegels: () => mat("vloer-tegels", () => std({ roughness: .42, map: doek(1024, 1024, 2.4, 2.4, (c, a, b) => { c.fillStyle = "#cbc6be"; c.fillRect(0, 0, a, b); const n = 4, tw = a / n, th = b / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { c.fillStyle = rgb([219, 214, 205], rnd(.94, 1.05)); c.fillRect(x * tw + 3, y * th + 3, tw - 6, th - 6); c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(x * tw + 3, y * th + 3, tw - 6, 2); } c.strokeStyle = "rgba(104,100,94,.8)"; c.lineWidth = 3; for (let i = 0; i <= n; i++) { c.beginPath(); c.moveTo(i * tw, 0); c.lineTo(i * tw, b); c.moveTo(0, i * th); c.lineTo(a, i * th); c.stroke(); } korrel(c, a, b, 5000, .03); }) })),
     beton: () => mat("vloer-beton", () => std({ roughness: .82, map: doek(512, 512, 2.4, 2.4, (c, a, b) => { c.fillStyle = "#b3b0aa"; c.fillRect(0, 0, a, b); for (let i = 0; i < 140; i++) { c.fillStyle = `rgba(${rnd() < .5 ? "255,255,255" : "62,60,56"},${rnd(.03, .09)})`; c.beginPath(); c.ellipse(rnd(a), rnd(b), rnd(10, 80), rnd(6, 40), rnd(3), 0, 7); c.fill(); } korrel(c, a, b, 9000, .05); }) })),
   };
-  const vloer = (vloerMat[S.insideVloer] || vloerMat.tegels)();
+  const vloer = (vloerMat[S.insideVloer === "geen" ? "beton" : S.insideVloer] || vloerMat.tegels)();
   const wand = mat("wand", () => std({ color: 0xe9e2d6, roughness: .95 })), stof = effen(0xcfc8bc, .95), stof2 = effen(0xe2dcd1, .95), hout = effen(0x8a6a4c, .6), zwart = effen(0x25272a, .5), F = .02;
   const wb = open + 1.6, zk = -4; // doorkijk naar de woonkamer
   vlak(g, vloer, w - 2 * .1, d - .1, 0, F, (d - .1) / 2, -PI / 2); vlak(g, vloer, wb, -zk, 0, F - .005, zk / 2, -PI / 2);
@@ -281,7 +291,8 @@ function interieur(g, w, d, hw, open) {
   const spMat = licht("binnen-" + verlicht, spil, verlicht === "bright-spot" ? .35 : .25, verlicht === "dimbaar" ? 1.05 : verlicht === "bright-spot" ? 2.9 : 1.9), ring = effen(0xd9d4cb, .5);
   const gat = gatMaat(w, d), za = gat ? Math.max(.25, (d - gat.d) / 4) : d * .3, zv = gat ? d - Math.max(.45, (d - gat.d) / 4) : d * .72; // lampen blijven naast de lichtstraat
   let plekken;
-  if (verlicht === "bright-spot") plekken = [[-w * .16, gat ? zv : d * .55, .078], [w * .16, gat ? zv : d * .55, .078]];
+  if (verlicht === "geen") plekken = [];
+  else if (verlicht === "bright-spot") plekken = [[-w * .16, gat ? zv : d * .55, .078], [w * .16, gat ? zv : d * .55, .078]];
   else if (verlicht === "spots") plekken = [0, 1, 2, 3, 4, 5].map(i => [(i % 3 - 1) * w * .3, i < 3 ? za : zv, .046]);
   else plekken = [[-w * .24, za, .052], [w * .24, za, .052], [-w * .24, zv, .052], [w * .24, zv, .052]];
   for (const [x, z, r] of plekken) { buis(g, ring, r + .028, .008, x, hw - .004, z); buis(g, spMat, r, .012, x, hw - .012, z); }

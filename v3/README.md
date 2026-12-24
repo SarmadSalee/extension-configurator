@@ -17,20 +17,27 @@ Alleen "Afbeelding downloaden" en een deelbare link hebben een website of lokale
 **Taal:** Schakel tussen Nederlands en Engels met de taal-knoppen rechtsboven.
 
 **Prijzen:** in `config.js` staat bij elke groep waar de prijs vandaan komt:
-`[SITE]` = overgenomen van de huidige site, `[VOORBEELD]` = nog een voorbeeldprijs, `[CONTROLEER]` = afgeleid.
-Een keuze met `opAanvraag: true` heeft nog geen prijs; de klant ziet dan "volgt in offerte".
+`[SITE]` = overgenomen van de huidige site op 24-12-2026, `[MARKT]` = gemiddelde
+uit Nederlandse prijsgidsen omdat de huidige site dit niet heeft (de klant ziet "ca."), `[OFFERTE]` = volgt in de offerte, `[CONTROLEER]` = bewust anders dan de huidige site.
+Een keuze met `opAanvraag: true` telt niet mee in het totaal; de klant ziet dan "volgt in offerte" en bij de prijs hoeveel
+posten nog openstaan. Prijs bekend? Vervang `opAanvraag: true` door bijvoorbeeld `prijs: 1200`.
 
 **Keuzes:** elke groep (verwarming, stopcontact, lichtpunt, overhang enzovoort) is één keuze, zodat niets dubbel wordt
 berekend. Wat bij een ontwerp niet kan, zoals een groendak op een glazen dak, wordt verborgen en niet gerekend
 (functie `nvt` in `app.js`). Links en rechts zijn gezien vanuit de tuin.
 
-**Nog in te vullen vóór livegang**
-1. `offerteUrl`: het adres dat de aanvraag als JSON (POST) ontvangt. Zolang dit leeg is, wordt er niets verzonden.
-   De bevestigingsmail moet de ontvangende dienst zelf versturen. Test daarna één volledige aanvraag.
-2. Alle `[VOORBEELD]`-prijzen, vooral de prijs per m² bij `type`.
-3. De prijs van kunststof en houten kozijnen (`materiaal`).
-4. `vervoer`: de vervoerskosten per postcodegebied.
-5. `extraScripts`: de scripts voor live chat en tracking. Regel eerst de cookietoestemming.
+**Offerteaanvragen laten binnenkomen**
+1. WordPress van equipe-aanbouw.com: Plugins > Nieuwe plugin > Plugin uploaden > `server/equipe-offerte.zip` > activeren.
+   De aanvragen gaan naar `EQUIPE_OFFERTE_NAAR` boven in het pluginbestand; de klant krijgt een bevestiging.
+   Zet het adres van de configurator zo nodig in `EQUIPE_OFFERTE_HOSTS`, anders ontbreekt de link naar het ontwerp in de mail.
+2. Zet in `config.js`: `offerteUrl: "https://equipe-aanbouw.com/wp-json/equipe/v1/offerte"`.
+3. Stuur één echte aanvraag en controleer beide mails.
+Zolang `offerteUrl` leeg is of versturen mislukt, kan de klant de aanvraag zelf mailen naar `offerteEmail`.
+
+**Chat en tracking:** `extraScripts` laadt pas nadat de bezoeker toestemming geeft. De keuze is te wijzigen via
+**Cookie-instellingen** onderaan. Vul `privacyUrl` in vóór livegang. Een lege lijst schakelt de melding uit.
+
+**Nog te beslissen:** `vervoer` (kosten per postcodegebied), de `[MARKT]`-prijzen vervangen door eigen prijzen, afwijkende hoogte en de twee `[CONTROLEER]`-prijzen.
 
 **Maten:** de foto beweegt bij breedte en hoogte een beetje mee, als indruk. Diepte zie je in de maten en de prijs.
 

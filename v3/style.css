@@ -210,3 +210,14 @@ dialog .sitevragen>.sub{margin-top:0}
   .toast{left:50%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* hint bij het dak, openstaande posten, cookiemelding, chat */
+.daktip button{font-weight:600;color:var(--teal);text-decoration:underline;white-space:nowrap}
+.openstaand{font-size:1rem;margin-top:.6rem}
+.honing{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+#cookie{position:fixed;left:1.4rem;bottom:1.4rem;z-index:60;width:min(34rem,calc(100vw - 2.8rem));background:#fff;color:var(--text);border-radius:.9rem;padding:1.4rem 1.6rem;box-shadow:0 1rem 3rem rgba(10,25,30,.35);font-size:1.05rem;line-height:1.45}
+#cookie b{font-size:1.15rem}#cookie p{margin:.3rem 0 1rem;color:var(--mute)}#cookie a{color:var(--teal);text-decoration:underline}
+#cookie div{display:flex;gap:.8rem}#cookie .btn{flex:1;height:3rem;font-size:1.05rem;background:var(--teal);color:#fff}
+@media(min-width:901px){#chat-widget-container{left:0!important;right:auto!important}} /* chat links, zodat hij de offerteknop niet bedekt */
+@media(max-width:900px){.s3{white-space:normal;line-height:1.35rem}.s3 span{display:block}}
+@media(max-width:900px){#chat-widget-container:not([style*="100%"]){bottom:var(--voet,9rem)!important}}
