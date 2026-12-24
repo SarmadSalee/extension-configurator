@@ -4,15 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Stel je aanbouw samen</title>
-<script>
-// Hoofdadres opent v2. Deellinks van de oude versie (hash met d, w, s) blijven v1 openen.
-(function () {
-  var doel = "v2/", h = location.hash;
-  try { var o = JSON.parse(decodeURIComponent(escape(atob(h.slice(1))))); if (o && o.s && o.d) doel = "v1/"; } catch (e) {}
-  location.replace(doel + "index.html" + location.search + h);
-})();
-</script>
-<noscript><meta http-equiv="refresh" content="0;url=v2/index.html"></noscript>
+<script>location.replace("v3/index.html" + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0;url=v3/index.html">
 </head>
-<body><p><a href="v2/index.html">Nieuwe versie (v2)</a> · <a href="v1/index.html">Oude versie (v1)</a></p></body>
+<body><p><a href="v3/index.html">Open de configurator</a></p></body>
 </html>

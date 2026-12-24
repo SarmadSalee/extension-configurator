@@ -1,0 +1,623 @@
+/* Aanbouw-configurator: keuzes, prijs, fotovoorbeeld, delen en offerte. */
+(() => {
+"use strict";
+const C = window.CONFIG, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const GROEPEN = ["type", "gevel", "deur", "kleur", "dak", "zijwand", "afvoerpijp", "dakbekleding", "insideVloer", "insideVerwarming", "insideVerlichting"];
+const start = () => ({
+  breedte: C.maten.breedte.start, diepte: C.maten.diepte.start, hoogte: C.maten.hoogte.start,
+  type: "steen", gevel: "steen", deur: "schuif", kleur: "antraciet", dak: "licht", zijwand: "ceder",
+  afvoerpijp: "pvc", dakbekleding: "plastic", insideVloer: "tegels", insideVerwarming: "vloerverwarming", insideVerlichting: "bright-spot",
+  opties: C.opties.filter(o => o.aan).map(o => o.id), dag: false, rond: false, binnen: false,
+  site: { entree: false, doorbraak: false, postcode: "" }, lang: "nl",
+});
+let S = start(), dims = false, schoon = false;
+const get = (g, id = S[g]) => C[g].find(o => o.id === id);
+const heeft = id => S.opties.includes(id);
+const m = v => v.toFixed(2).replace(".", ",");
+const euro = v => "€ " + Math.round(v).toLocaleString("nl-NL") + ",-";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------- prijs ---------- */
+function regels() {
+  const vloer = S.breedte * S.diepte, gevelM2 = (S.breedte + 2 * S.diepte) * S.hoogte;
+  const p = o => (o.prijs || 0) + (o.perM2 || 0) * vloer + (o.perM2Gevel || 0) * gevelM2 + (o.perMeter || 0) * S.breedte;
+  const r = [[`${get("type").kort} ${m(S.breedte)} x ${m(S.diepte)} x ${m(S.hoogte)} m`, p(get("type")) + (S.hoogte - 2.7) * C.hoogteToeslagPerM2 * vloer]];
+  if (S.type !== "serre") r.push([`Gevel: ${get("gevel").label}`, p(get("gevel"))]);
+  r.push([`${get("deur").label}, ${get("kleur").label} ${get("kleur").ral}`, p(get("deur")) + p(get("kleur"))]);
+  r.push([get("dak").label, p(get("dak"))]);
+  r.push([`Zijwanden: ${get("zijwand").label}`, p(get("zijwand"))]);
+  r.push([`Afvoerpijp: ${get("afvoerpijp").label}`, p(get("afvoerpijp"))]);
+  r.push([`Dakrand: ${get("dakbekleding").label}`, p(get("dakbekleding"))]);
+  r.push([`Binnenvloer: ${get("insideVloer").label}`, p(get("insideVloer"))]);
+  r.push([`Binnenverwarming: ${get("insideVerwarming").label}`, p(get("insideVerwarming"))]);
+  r.push([`Binnenverlichting: ${get("insideVerlichting").label}`, p(get("insideVerlichting"))]);
+  C.opties.filter(o => heeft(o.id)).forEach(o => r.push([o.label, p(o)]));
+  if (S.site.entree) r.push(["Extra kraan (geen achteringang)", 1800]);
+  if (S.site.doorbraak) r.push(["Geveldoorbraak", 3500]);
+  r.push(["Montage", C.montage]);
+  return r;
+}
+const totaal = () => Math.round(regels().reduce((a, r) => a + r[1], 0) / C.afronden) * C.afronden;
+const optiePrijs = o => euro((o.prijs || 0) + (o.perM2 || 0) * S.breedte * S.diepte);
+
+/* ---------- paneel ---------- */
+const STAPPEN = [["stType", "type"], ["stGevel", "gevel"], ["stDak", "dak"], ["stAfwerking", "zijwand"], ["stBinnen", "inside"], ["stSite", "site"]];
+const OPTIEGROEPEN = [
+  ["optVerlichting", ["wand", "spots", "buitenlamp-twee", "puntlicht-links", "puntlicht-rechts", "puntlicht-beide", "dimmer"]],
+  ["optElektra", ["stroom", "stopcontact-enkel", "stopcontact-dubbel", "kraan"]],
+  ["optDak", ["groen", "overhang-plastic", "overhang-hout", "spots-aantal", "spots-gestuurd"]],
+  ["optBinnen", ["vloer", "stuc", "radiator-links", "radiator-beide"]],
+];
+const kaarten = (g, label, cls = "") => `<div class="grid ${cls}" role="radiogroup" aria-label="${esc(label)}">${C[g].map(o => `<button type="button" class="card" role="radio" data-g="${g}" data-id="${o.id}" aria-checked="false"><img src="images/cards/${o.img}.webp" alt="" onerror="this.onerror=null;this.src='images/cards/type0.webp'"><span></span></button>`).join("")}</div>`;
+const siteVraag = site => {
+  const l = T[S.lang], entree = site === "entree";
+  const q = entree ? l.entreeQ : l.doorbraakQ, u = entree ? l.entreeU : l.doorbraakU, pr = entree ? "1.800" : "3.500";
+  return `<div class="vraag"><div class="vraagkop"><b>${esc(q)}</b><small>${esc(u)}</small></div><div class="seg" role="group" aria-label="${esc(q)}"><button type="button" data-site="${site}" data-waarde="0">${l.nee}</button><button type="button" data-site="${site}" data-waarde="1">${l.ja} <em>+ € ${pr}</em></button></div></div>`;
+};
+function bouw() {
+  const l = T[S.lang], nr = n => `<i>${n}</i>`;
+  $("#steps").innerHTML = STAPPEN.map(([k, s], i) => `<button type="button" data-naar="${s}"><i>${i + 1}</i><span>${esc(l[k])}</span></button>`).join("");
+  const optKnop = o => `<button type="button" class="opt" role="checkbox" aria-checked="false" data-optie="${o.id}"><i></i><span>${esc(o.label)}<small>${esc(o.uitleg)}</small></span><em></em></button>`;
+  const gebruikt = new Set(OPTIEGROEPEN.flatMap(g => g[1])), rest = C.opties.filter(o => !gebruikt.has(o.id));
+  const optGroepen = OPTIEGROEPEN.map(([k, ids], i) => {
+    const os = C.opties.filter(o => ids.includes(o.id)).concat(i === OPTIEGROEPEN.length - 1 ? rest : []);
+    return os.length ? `<h3 class="sub">${esc(l[k])}</h3><div class="opts">${os.map(optKnop).join("")}</div>` : "";
+  }).join("");
+  $("#scroll").innerHTML = `
+  <section class="sec" id="sec-type"><div class="sechead"><h2>${nr(1)}${esc(l.secType)}</h2></div>${kaarten("type", l.secType)}</section>
+  <section class="sec" id="sec-maat"><div class="sechead"><h2>${nr(1)}${esc(l.secMaat)}</h2></div><div class="maten">${Object.entries(C.maten).map(([k, o]) => `
+    <div class="maat"><label for="r-${k}">${esc(l[k])}</label><div><input type="range" id="r-${k}" data-maat="${k}" min="${o.min}" max="${o.max}" step="${o.stap}"><input type="text" inputmode="decimal" id="t-${k}" data-maat="${k}" aria-label="${esc(l[k])} (m)"></div></div>`).join("")}</div></section>
+  <section class="sec" id="sec-gevel"><div class="sechead"><h2>${nr(2)}${esc(l.secGevel)}</h2></div>${kaarten("gevel", l.secGevel)}<p class="note" id="nvt" hidden>${esc(l.nvtNote)}</p></section>
+  <section class="sec" id="sec-deur"><div class="sechead"><h2>${nr(2)}${esc(l.secDeur)}</h2></div>${kaarten("deur", l.secDeur)}<h3 class="sub">${esc(l.kleurSub)}</h3><div class="kleuren" role="radiogroup" aria-label="${esc(l.kleurSub)}">${C.kleur.map(k => `<button type="button" class="kleur" role="radio" data-g="kleur" data-id="${k.id}" aria-checked="false"><i style="background:${k.hex}"></i><span>${esc(k.label)}<small>${k.ral}</small></span></button>`).join("")}</div></section>
+  <section class="sec" id="sec-dak"><div class="sechead"><h2>${nr(3)}${esc(l.secDak)}</h2></div>${kaarten("dak", l.secDak)}</section>
+  <section class="sec" id="sec-zijwand"><div class="sechead"><h2>${nr(4)}${esc(l.secZijwand)}</h2></div>${kaarten("zijwand", l.secZijwand, "cols-3")}</section>
+  <section class="sec" id="sec-afvoerpijp"><div class="sechead"><h2>${nr(4)}${esc(l.secAfvoer)}</h2></div>${kaarten("afvoerpijp", l.secAfvoer, "cols-3")}</section>
+  <section class="sec" id="sec-dakbekleding"><div class="sechead"><h2>${nr(4)}${esc(l.secDakrand)}</h2></div>${kaarten("dakbekleding", l.secDakrand, "cols-3")}</section>
+  <section class="sec" id="sec-opties"><div class="sechead"><h2>${nr(4)}${esc(l.secOpties)}</h2></div>${optGroepen}</section>
+  <section class="sec" id="sec-inside"><div class="sechead"><h2>${nr(5)}${esc(l.secInside)}</h2><span class="tag">${esc(l.nieuw)}</span></div><p class="note intro">${esc(l.insideNote)}</p>
+    <h3 class="sub">${esc(l.insideVloer)}</h3>${kaarten("insideVloer", l.insideVloer, "cols-3")}
+    <h3 class="sub">${esc(l.insideVerwarming)}</h3>${kaarten("insideVerwarming", l.insideVerwarming, "cols-3")}
+    <h3 class="sub">${esc(l.insideVerlichting)}</h3>${kaarten("insideVerlichting", l.insideVerlichting, "cols-3")}
+  </section>
+  <section class="sec" id="sec-site"><div class="sechead"><h2>${nr(6)}${esc(l.secSite)}</h2></div>
+    ${siteVraag("entree")}${siteVraag("doorbraak")}
+    <div class="vraag"><div class="vraagkop"><b>${esc(l.postcodeQ)}</b><small>${esc(l.postcodeU)}</small></div><input class="pc" id="site-postcode" type="text" inputmode="text" autocomplete="postal-code" placeholder="1234 AB" aria-label="${esc(l.postcodeQ)}" value="${esc(S.site.postcode)}"></div>
+  </section>
+  <button type="button" class="reset" id="reset">${esc(l.reset)}</button>`;
+}
+const HOTS = [ // plek op de foto (896 x 756)
+  ["dak", 491, 296, "Dak & Lichtstraat", () => get("dak").hot, "dak"],
+  ["gevel", 214, 334.5, "Gevelbekleding", () => S.type === "serre" ? "Volledig glas" : get("gevel").hot, "gevel"],
+  ["deur", 447, 457.5, "Kozijnen & Deuren", () => `${get("deur").hot} (${get("kleur").label})`, "deur"],
+  ["zijwand", 787, 427.5, "Zijwanden", () => get("zijwand").label, "zijwand"],
+  ["licht", 693, 534, "Verlichting", () => heeft("wand") && S.type !== "serre" ? "Wandarmaturen" : heeft("spots") ? "Led-spots" : "Geen verlichting", "opties"],
+];
+$("#hots").innerHTML = HOTS.map(h => `<button class="hot" data-hot="${h[0]}" data-naar="${h[5]}" aria-label="${esc(h[3])}"><i></i><span><b>${esc(h[3])}</b><em style="font-style:normal"></em></span></button>`).join("");
+
+let getoond = null, prijsRaf;
+function toonPrijs(doel) {
+  cancelAnimationFrame(prijsRaf);
+  const van = getoond ?? doel, t0 = performance.now();
+  const f = t => { const k = Math.min(1, Math.max(0, (t - t0) / 350)); getoond = van + (doel - van) * (1 - (1 - k) ** 3); $("#prijs").textContent = euro(getoond); if (k < 1) prijsRaf = requestAnimationFrame(f); };
+  if (van === doel) { getoond = doel; $("#prijs").textContent = euro(doel); } else prijsRaf = requestAnimationFrame(f);
+}
+function toon() {
+  const serre = S.type === "serre";
+  $$("[data-g]").forEach(b => {
+    const g = b.dataset.g, aan = S[g] === b.dataset.id && !(serre && g === "gevel");
+    b.setAttribute("aria-checked", aan);
+    if (g !== "kleur") { const o = get(g, b.dataset.id); b.lastElementChild.textContent = o.label + (o.toonKleur ? ` (${get("kleur").label})` : ""); }
+  });
+  $$("[data-optie]").forEach(b => { b.setAttribute("aria-checked", heeft(b.dataset.optie)); b.querySelector("em").textContent = optiePrijs(C.opties.find(o => o.id === b.dataset.optie)); });
+  $$("[data-site]").forEach(b => { if (b.dataset.waarde != null) b.setAttribute("aria-pressed", String(!!S.site[b.dataset.site] === (b.dataset.waarde === "1"))); });
+  const pc = $("#site-postcode"); if (pc && document.activeElement !== pc) pc.value = S.site.postcode;
+  $("#sec-gevel").classList.toggle("nvt", serre); $("#nvt").hidden = !serre;
+  for (const k in C.maten) {
+    const o = C.maten[k], r = $("#r-" + k), t = $("#t-" + k);
+    r.value = S[k]; r.style.setProperty("--p", (S[k] - o.min) / (o.max - o.min) * 100 + "%"); r.setAttribute("aria-valuetext", m(S[k]) + " meter");
+    if (document.activeElement !== t) t.value = m(S[k]) + " m";
+  }
+  const l = T[S.lang];
+  document.title = l.title; $("h1").textContent = l.title;
+  $("#offerte").textContent = l.offerte; $("#delen").textContent = l.delen; $("#prijslbl").textContent = l.prijs;
+  $("#s1").textContent = `${get("type").kort} • ${m(S.breedte)} x ${m(S.diepte)} m`;
+  const kort = [serre ? "" : get("gevel").kort, `${get("deur").kort} ${get("kleur").label}`, get("dak").kort, ...C.opties.filter(o => heeft(o.id)).map(o => o.kort)].filter(Boolean).join(" • ");
+  $("#s2").textContent = kort; $("#s2").title = kort;
+  toonPrijs(totaal());
+  HOTS.forEach(h => {
+    const b = $(`[data-hot="${h[0]}"]`); b.querySelector("em").textContent = h[4]();
+    b.style.left = (h[0] === "zijwand" ? Math.min(791, h[1] + kx(812) - 812) : h[0] === "deur" || h[0] === "dak" ? h[1] : kx(h[1])) / 8.96 + "%"; b.style.top = ky(h[2]) / 7.56 + "%";
+  });
+  $("#hots").hidden = schoon || S.binnen; $("#tfoto").setAttribute("aria-pressed", schoon && !S.rond);
+  $("#tdag").setAttribute("aria-pressed", S.dag); $("#tmaat").setAttribute("aria-pressed", dims);
+  $("#tbin").setAttribute("aria-pressed", S.binnen); $("#tbin").setAttribute("aria-label", l.insideView); $("#tbin span").textContent = l.insideView;
+  tekenMaten(); pasAan(); teken(); toonRond();
+}
+
+/* ---------- foto: lagen stapelen, daarna meebewegen met de maten ---------- */
+const view = $("#view"), vx = view.getContext("2d"), fade = $("#fade"), fxc = fade.getContext("2d");
+const buf = Object.assign(document.createElement("canvas"), { width: 1792, height: 1512 }), bx = buf.getContext("2d");
+const cache = {};
+const laad = n => cache[n] ||= new Promise((ok, nee) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { delete cache[n]; nee(new Error(n)); }; i.src = `images/scene/${n}.webp`; });
+// Kolommen/rijen van de foto die samen de aanbouw vormen; alleen die rekken mee.
+const schaalX = () => 1 + .15 * Math.tanh((S.breedte / 6.2 - 1) * 1.7);
+const schaalY = () => 1 + .85 * (S.hoogte / 2.7 - 1);
+const stuk = (v, van, naar) => { let i = 1; while (i < van.length - 1 && v > van[i]) i++; return naar[i - 1] + (v - van[i - 1]) * (naar[i] - naar[i - 1]) / (van[i] - van[i - 1]); };
+const X0 = [0, 102, 812, 896], Y0 = [0, 130, 318, 614, 756];
+const X1 = () => { const s = schaalX(); return [0, 457 - 355 * s, 457 + 355 * s, 896]; };
+const Y1 = () => { const d = 614 - 296 * schaalY() - 318; return [0, 130 + d, 318 + d, 614, 756]; };
+const kx = x => stuk(x, X0, X1()), ky = y => stuk(y, Y0, Y1());
+
+const RGB = { antraciet: { avond: [47, 52, 60], dag: [62, 68, 77] }, zwart: { avond: [22, 23, 25], dag: [32, 33, 35] }, wit: { avond: [196, 201, 207], dag: [238, 240, 241] } };
+/* ---------- taal ---------- */
+const T = {
+  nl: {
+    title: "STEL JE AANBOUW SAMEN",
+    stType: "Type & maat", stGevel: "Gevel & kozijnen", stDak: "Dak & lichtstraat", stAfwerking: "Afwerking", stBinnen: "Binnenkant", stSite: "Klantvragen",
+    secType: "TYPE AANBOUW", secMaat: "AFMETINGEN", secGevel: "GEVELBEKLEDING", secDeur: "KOZIJNEN & DEUREN", secDak: "DAKOPTIES", secZijwand: "ZIJWANDEN",
+    secAfvoer: "AFVOERPIJP", secDakrand: "DAKBEKLEDING", secOpties: "VERLICHTING & AFWERKING", secInside: "BINNENKANT", secSite: "KLANTVRAGEN",
+    kleurSub: "Kleur kozijn", nieuw: "Nieuw", insideView: "Binnenkant",
+    insideNote: "Bepaal hoe je aanbouw er van binnen uitziet: vloer, verwarming en verlichting.",
+    insideVloer: "Vloer", insideVerwarming: "Verwarming", insideVerlichting: "Verlichting",
+    optVerlichting: "Verlichting", optElektra: "Elektra & water", optDak: "Dak & overhang", optBinnen: "Binnen & verwarming",
+    nvtNote: "Een glazen serre heeft geen gevelbekleding. Kies je er toch een, dan wordt het type Modern Platdak.",
+    entreeQ: "Geen achteringang?", entreeU: "Extra kraan nodig bij plaatsing", doorbraakQ: "Geveldoorbraak?", doorbraakU: "Doorgang naar de bestaande woning",
+    postcodeQ: "Postcode", postcodeU: "Voor het berekenen van de vervoerskosten", nee: "Nee", ja: "Ja",
+    breedte: "Breedte", diepte: "Diepte", hoogte: "Hoogte", m: " m",
+    offerte: "OFFERTE AANVRAGEN", delen: "OPSLAAN & DELEN", reset: "Opnieuw beginnen",
+    prijs: "incl. montage", total: "Totaal incl. montage",
+    naam: "Naam", email: "E-mail", telefoon: "Telefoon", telefoonOpt: "Telefoon (optioneel)", straat: "Straat en huisnummer", stad: "Gemeente", postcode: "Postcode",
+    opmerkingen: "Opmerkingen", stuur: "OFFERTE AANVRAGEN", terug: "Terug",
+    sitevragen: "Klantvragen",
+    test: "Testversie: nog niet verzonden", verzonden: "Bedankt, je aanvraag is verstuurd", fout: "Versturen is niet gelukt.",
+  },
+  en: {
+    title: "DESIGN YOUR EXTENSION",
+    stType: "Type & size", stGevel: "Facade & frames", stDak: "Roof & skylight", stAfwerking: "Finishing", stBinnen: "Inside", stSite: "Site questions",
+    secType: "EXTENSION TYPE", secMaat: "DIMENSIONS", secGevel: "CLADDING", secDeur: "WINDOWS & DOORS", secDak: "ROOF OPTIONS", secZijwand: "GARDEN WALLS",
+    secAfvoer: "DRAINPIPE", secDakrand: "ROOF EDGE", secOpties: "LIGHTING & FINISHING", secInside: "INTERIOR", secSite: "SITE QUESTIONS",
+    kleurSub: "Frame colour", nieuw: "New", insideView: "Inside",
+    insideNote: "Choose how your extension looks inside: floor, heating and lighting.",
+    insideVloer: "Floor", insideVerwarming: "Heating", insideVerlichting: "Lighting",
+    optVerlichting: "Lighting", optElektra: "Power & water", optDak: "Roof & overhang", optBinnen: "Interior & heating",
+    nvtNote: "A glass conservatory has no wall cladding. If you choose one anyway, the type becomes Modern Flat Roof.",
+    entreeQ: "No rear entrance?", entreeU: "Extra crane needed during installation", doorbraakQ: "Facade breakthrough?", doorbraakU: "Opening to the existing house",
+    postcodeQ: "Postcode", postcodeU: "To calculate transport costs", nee: "No", ja: "Yes",
+    breedte: "Width", diepte: "Depth", hoogte: "Height", m: " m",
+    offerte: "REQUEST QUOTE", delen: "SAVE & SHARE", reset: "Start over",
+    prijs: "incl. installation", total: "Total incl. installation",
+    naam: "Name", email: "Email", telefoon: "Phone", telefoonOpt: "Phone (optional)", straat: "Street and house number", stad: "Town / Municipality", postcode: "Postcode",
+    opmerkingen: "Remarks", stuur: "REQUEST QUOTE", terug: "Back",
+    sitevragen: "Site questions",
+    test: "Test version: not yet sent", verzonden: "Thank you, your request has been sent", fout: "Sending failed.",
+  },
+};
+const kleurStr = (c, f) => `rgb(${c.map(v => Math.min(255, Math.round(v * f))).join()})`;
+function balk(g, c, x, y, w, h) { // profiel met licht/donker randje
+  const v = w < h, q = v ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h);
+  q.addColorStop(0, kleurStr(c, 1.18)); q.addColorStop(.22, kleurStr(c, 1)); q.addColorStop(.75, kleurStr(c, .93)); q.addColorStop(1, kleurStr(c, .6));
+  g.fillStyle = q; g.fillRect(x, y, w, h);
+}
+function paneel(g, c, x, y, w, h, d) { // deurvleugel
+  g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(x + d, y + d, w - 2 * d, 2.2); g.fillRect(x + d, y + d, 1.6, h - 2 * d);
+  balk(g, c, x, y, w, d); balk(g, c, x, y + h - d * 1.25, w, d * 1.25); balk(g, c, x, y, d, h); balk(g, c, x + w - d, y, d, h);
+  g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x + w - .5, y, 1, h);
+}
+function deuren(g, c, soort) {
+  const L = 232.3, R = 682.7, T = 370.3, H = 228.9, n = 4, w = (R - L) / n;
+  const metaal = (x, y) => { g.fillStyle = "#c9cdd0"; g.fillRect(x, y, 2, 15); g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(x + 2, y, .8, 15); };
+  if (soort === "vouw") {
+    for (let i = 0; i < n; i++) paneel(g, c, L + i * w, T, w, H, 7.5);
+    [1, 3].forEach(i => { for (const y of [390, 482, 574]) { balk(g, c, L + i * w - 1.8, y, 3.6, 11); } });
+    metaal(L + 2 * w - 4.6, 480); metaal(L + 2 * w + 3, 480);
+  } else if (soort === "tuin") {
+    for (let i = 0; i < n; i++) {
+      const x = L + i * w, deur = i === 1 || i === 2, d = deur ? 10 : 7;
+      const onder = deur ? 34 : 7;
+      if (deur) { g.fillStyle = kleurStr(c, .98); g.fillRect(x + d, T + H - onder, w - 2 * d, onder - d); balk(g, c, x + d, T + H - onder, w - 2 * d, 3); }
+      const hh = H - onder - d; // roeden
+      balk(g, c, x + w / 2 - 1.4, T + d, 2.8, hh); for (const k of [1, 2, 3]) balk(g, c, x + d, T + d + hh * k / 4 - 1.4, w - 2 * d, 2.8);
+      paneel(g, c, x, T, w, H, d);
+    }
+    metaal(L + 2 * w - 6.5, 478); metaal(L + 2 * w + 4.5, 478);
+  }
+}
+function serreGlas(g, c, bron) { // gevelpenanten worden glas
+  const doe = (x, w, sx, sw) => { g.save(); g.translate(2 * x + w, 0); g.scale(-1, 1); g.drawImage(bron, sx * 2, 371 * 2, sw * 2, 227 * 2, x, 351, w, 250); g.restore();
+    const q = g.createLinearGradient(x, 351, x + w, 600); q.addColorStop(0, "rgba(190,210,235,.2)"); q.addColorStop(.45, "rgba(190,210,235,.02)"); q.addColorStop(1, "rgba(0,0,0,.12)"); g.fillStyle = q; g.fillRect(x, 351, w, 250); };
+  doe(101.5, 118.5, 234, 118); doe(696, 115.5, 566, 115);
+  balk(g, c, 101.5, 337, 710, 21);
+  [[101.5, 59.5], [161, 59], [696, 58], [754, 57.5]].forEach(([x, w]) => paneel(g, c, x, 357, w, 257, 7));
+}
+function glasDak(g, c, dag) {
+  const yv = 319, yb = 285, l = 112, r = 802, il = 150, ir = 764;
+  const pad = () => { g.beginPath(); g.moveTo(l, yv); g.lineTo(il, yb); g.lineTo(ir, yb); g.lineTo(r, yv); g.closePath(); };
+  const q = g.createLinearGradient(0, yb, 0, yv);
+  if (dag) { q.addColorStop(0, "rgba(214,228,240,.66)"); q.addColorStop(1, "rgba(236,243,248,.8)"); } else { q.addColorStop(0, "rgba(126,152,196,.62)"); q.addColorStop(.65, "rgba(170,176,190,.62)"); q.addColorStop(1, "rgba(226,190,140,.7)"); }
+  pad(); g.fillStyle = q; g.fill();
+  g.save(); pad(); g.clip(); g.fillStyle = "rgba(255,255,255,.13)"; for (let i = 0; i < 4; i++) { const x = 170 + i * 170; g.beginPath(); g.moveTo(x, yv); g.lineTo(x + 60, yb); g.lineTo(x + 105, yb); g.lineTo(x + 45, yv); g.fill(); } g.restore();
+  g.lineCap = "butt"; for (let i = 0; i <= 8; i++) { const a = l + (r - l) * i / 8, b = il + (ir - il) * i / 8; g.strokeStyle = kleurStr(c, .62); g.lineWidth = 5; g.beginPath(); g.moveTo(a + .8, yv); g.lineTo(b + .8, yb); g.stroke(); g.strokeStyle = kleurStr(c, 1.05); g.lineWidth = 3.2; g.beginPath(); g.moveTo(a, yv); g.lineTo(b, yb); g.stroke(); }
+  balk(g, c, il - 3, yb - 3, ir - il + 6, 5);
+}
+let beurt = 0, eerste = true, vorige = "";
+async function teken() {
+  const id = ++beurt, mood = S.dag ? "dag" : "avond", serre = S.type === "serre", lamp = heeft("wand"), namen = [mood];
+  if (S.binnen) { tekenBinnen(); return; }
+  if (S.zijwand !== "ceder") namen.push(`zijwand-${S.zijwand}-${mood}`);
+  if (!serre && (S.gevel !== "steen" || !lamp)) namen.push(`gevel-${S.gevel}-${mood}-${lamp ? "lamp" : "kaal"}`);
+  if (S.kleur !== "antraciet") namen.push(`kozijn-${S.kleur}-${mood}`);
+  if (serre) namen.push(`planten-${mood}`);
+  let im; try { im = await Promise.all(namen.map(laad)); } catch (e) { melding("Een afbeelding kon niet worden geladen. Controleer de map images/scene."); return; }
+  if (id !== beurt) return;
+  const sleutel = JSON.stringify([namen, S.deur, S.dak, heeft("spots"), serre]);
+  if (sleutel !== vorige) {
+    if (!eerste) { fxc.clearRect(0, 0, 1792, 1512); fxc.drawImage(view, 0, 0); fade.getAnimations().forEach(a => a.cancel()); fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 1 : 380, easing: "ease-out" }); }
+    const c = RGB[S.kleur][mood], planten = serre ? im.pop() : null;
+    bx.setTransform(1, 0, 0, 1, 0, 0); im.forEach(i => bx.drawImage(i, 0, 0, 1792, 1512));
+    bx.setTransform(2, 0, 0, 2, 0, 0);
+    if (serre) serreGlas(bx, c, im[0]);
+    if (!heeft("spots")) { bx.fillStyle = S.dag ? "rgba(18,20,26,.16)" : "rgba(10,9,12,.34)"; bx.fillRect(232.3, 370.3, 219.7, 228.7); bx.fillRect(462.3, 370.3, 220.4, 228.7); if (serre) { bx.fillRect(108, 364, 106, 243); bx.fillRect(703, 364, 102, 243); } }
+    if (S.deur !== "schuif") deuren(bx, c, S.deur);
+    if (S.dak === "glas") glasDak(bx, c, S.dag);
+    if (planten) bx.drawImage(planten, 0, 0, 896, 756);
+    vorige = sleutel;
+  }
+  const a = X1().map(v => Math.round(v * 2)), b = Y1().map(v => Math.round(v * 2));
+  vx.imageSmoothingQuality = "high";
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) vx.drawImage(buf, X0[i] * 2, Y0[j] * 2, (X0[i + 1] - X0[i]) * 2, (Y0[j + 1] - Y0[j]) * 2, a[i], b[j], a[i + 1] - a[i], b[j + 1] - b[j]);
+  eerste = false;
+}
+/* ---------- binnenkant: interieurafbeelding (2D) op de foto-canvas ---------- */
+function tekenBinnen() {
+  const g = vx, dag = S.dag, vloer = S.insideVloer, verw = S.insideVerwarming, verlicht = S.insideVerlichting;
+  const hex = get("kleur").hex, kozijn = hex === "#ffffff" ? "#f4f4f2" : hex;
+  let zb = 17; const rnd = () => { zb = (zb * 16807) % 2147483647; return zb / 2147483647; };
+  const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t))).join()})`;
+  const wall = dag ? [[243, 238, 229], [224, 215, 201]] : [[214, 204, 189], [176, 164, 148]];
+  const wallR = dag ? [[232, 226, 216], [205, 196, 183]] : [[196, 186, 172], [154, 143, 128]];
+  const ceil = dag ? ["#f8f5ef", "#e9e3d8"] : ["#d8d0c3", "#8f877b"];
+  const FL = 128, FR = 768, FT = 112, FB = 538, VX = 448, VY = 330;
+  const farY = FB, nearY = 756, kY = (nearY - VY) / (farY - VY);
+  const nearX = x => VX + (x - VX) * kY;
+  const kC = (112 - VY) / (0 - VY), cNear = x => VX + (x - VX) * kC;
+  const P = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const poly = (pts, c) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fillStyle = c; g.fill(); };
+  const path = pts => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); };
+
+  g.save(); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 896, 756);
+  g.lineJoin = "round"; g.lineCap = "round";
+
+  // wanden
+  let wg = g.createLinearGradient(0, 0, 0, 756); wg.addColorStop(0, mix(wall[0], wall[0], 0)); wg.addColorStop(.55, mix(wall[0], wall[1], .35)); wg.addColorStop(1, mix(wall[0], wall[1], .85)); g.fillStyle = wg; g.fillRect(0, 0, 896, 756);
+  const rp = [[cNear(FR), 0], [896, 0], [896, 756], [nearX(FR), 756], [FR, FB], [FR, FT]];
+  let rg = g.createLinearGradient(FR, 0, 896, 0); rg.addColorStop(0, mix(wallR[0], wallR[1], .1)); rg.addColorStop(1, dag ? mix(wallR[0], wallR[1], .75) : mix(wallR[0], wallR[1], .95)); poly(rp, rg);
+  //plint
+  if (dag) { g.fillStyle = "rgba(255,255,255,.55)"; } else g.fillStyle = "rgba(255,240,215,.18)";
+  path([[128, 538], [128, 526], [0, 730], [0, 756], [128, 538]]); g.fill();
+
+  // plafond
+  const cp = [[cNear(FL), 0], [cNear(FR), 0], [FR, FT], [FL, FT]];
+  let cg = g.createLinearGradient(0, 0, 0, FT); cg.addColorStop(0, ceil[0]); cg.addColorStop(1, ceil[1]); poly(cp, cg);
+  g.strokeStyle = dag ? "rgba(120,110,95,.25)" : "rgba(60,50,40,.35)"; g.lineWidth = 2; path(cp); g.stroke();
+
+  // vloer
+  const fq = [[nearX(FL), nearY], [nearX(FR), nearY], [FR, FB], [FL, FB]];
+  const FP = (u, q) => { const xf = lerp(FL, FR, u), yf = FB, xn = nearX(FL) + u * (nearX(FR) - nearX(FL)); return [lerp(xf, xn, q), lerp(yf, nearY, q)]; };
+  g.save(); path(fq); g.clip();
+  if (vloer === "tegels") {
+    const rows = [0, .12, .28, .48, .72, 1], n = 6, base = dag ? [226, 221, 213] : [198, 190, 177];
+    g.fillStyle = mix(base, base, 0); g.fillRect(0, 500, 896, 260);
+    for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) {
+      const u0 = i / n, u1 = (i + 1) / n, a = FP(u0, rows[j]), b = FP(u1, rows[j]), c = FP(u1, rows[j + 1]), d = FP(u0, rows[j + 1]);
+      const f = .94 + rnd() * .1, shade = dag && (i + j) % 2 ? 1.025 : 1; poly([a, b, c, d], `rgb(${base.map(v => Math.min(255, Math.round(v * f * shade))).join()})`);
+    }
+    g.strokeStyle = dag ? "rgba(135,130,122,.5)" : "rgba(90,84,76,.55)"; g.lineWidth = 1.5;
+    for (let i = 0; i <= n; i++) { const a = FP(i / n, 0), b = FP(i / n, 1); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    rows.forEach((q, j) => { if (!j) return; const a = FP(0, q), b = FP(1, q); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
+  } else if (vloer === "hout") {
+    const cols = 11, rows = [0, .16, .35, .58, .8, 1], base = dag ? [181, 139, 98] : [148, 111, 78];
+    g.fillStyle = mix(base, base, 0); g.fillRect(0, 500, 896, 260);
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows.length - 1; j++) {
+      const off = (j % 2) * .5 / cols, u0 = Math.min(1, Math.max(0, i / cols + off - .25 / cols)), u1 = Math.min(1, Math.max(0, (i + 1) / cols + off - .25 / cols));
+      if (u1 <= u0) continue;
+      const a = FP(u0, rows[j]), b = FP(u1, rows[j]), c = FP(u1, rows[j + 1]), d = FP(u0, rows[j + 1]), f = .86 + rnd() * .28;
+      poly([a, b, c, d], `rgb(${base.map(v => Math.min(255, Math.round(v * f))).join()})`);
+    }
+    g.strokeStyle = dag ? "rgba(88,56,32,.38)" : "rgba(50,31,17,.55)"; g.lineWidth = 1.2;
+    for (let i = 0; i <= cols; i++) { const a = FP(i / cols, 0), b = FP(i / cols, 1); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.strokeStyle = dag ? "rgba(92,58,34,.32)" : "rgba(52,32,18,.45)";
+    rows.slice(1).forEach((q, j) => { for (let i = 0; i < cols; i++) { const off = ((j + 1) % 2) * .5 / cols, u = Math.min(1, (i + 1) / cols + off - .25 / cols); if (u >= 1) continue; const a = FP(u, q), w = 2.5 + rnd() * 2; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + w, a[1]); g.stroke(); } });
+        g.strokeStyle = dag ? "rgba(120,80,45,.2)" : "rgba(60,36,20,.25)"; g.lineWidth = 1;
+    for (let i = 0; i < 40; i++) { const u = rnd(), q0 = rnd() * .8, q1 = Math.min(1, q0 + rnd() * .25), a = FP(u, q0), b = FP(u, q1); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+  } else {
+    const base = dag ? [184, 181, 174] : [146, 143, 137];
+    const bg = g.createLinearGradient(0, 520, 0, 756); bg.addColorStop(0, mix(base, [255, 255, 255], .16)); bg.addColorStop(1, mix(base, [0, 0, 0], .12)); g.fillStyle = bg; g.fillRect(0, 500, 896, 260);
+    for (let i = 0; i < 26; i++) { const x = rnd() * 896, y = 530 + rnd() * 230, r = 30 + rnd() * 90; const q = g.createRadialGradient(x, y, 0, x, y, r); const d = rnd() < .5 ? "255,255,255" : "60,58,55"; q.addColorStop(0, `rgba(${d},.13)`); q.addColorStop(1, `rgba(${d},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    g.strokeStyle = dag ? "rgba(110,108,102,.35)" : "rgba(60,58,54,.4)"; g.lineWidth = 1.4;
+    [.33, .66].forEach(u => { const a = FP(u, 0), b = FP(u, 1); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); });
+  }
+  // daglicht/avondlicht op de vloer
+  let hl = g.createLinearGradient(0, FB, 0, 756); if (dag) { hl.addColorStop(0, "rgba(255,255,255,.36)"); hl.addColorStop(.45, "rgba(255,255,255,.06)"); hl.addColorStop(1, "rgba(255,255,255,0)"); } else { hl.addColorStop(0, "rgba(255,205,150,.06)"); hl.addColorStop(1, "rgba(255,160,80,0)"); }
+  g.fillStyle = hl; g.fillRect(0, 500, 896, 260);
+  if (verw === "vloerverwarming") { const q = g.createRadialGradient(448, 660, 10, 448, 660, 340); q.addColorStop(0, dag ? "rgba(255,178,110,.12)" : "rgba(255,150,70,.22)"); q.addColorStop(1, "rgba(255,150,70,0)"); g.fillStyle = q; g.fillRect(0, 500, 896, 260); }
+  g.restore();
+  // schaduw langs de randen
+  g.strokeStyle = dag ? "rgba(90,78,62,.3)" : "rgba(20,15,10,.45)"; g.lineWidth = 2.5; path(fq); g.stroke();
+
+  // achterwand (voorzijde met glaswand)
+  let bw = g.createLinearGradient(0, FT, 0, FB); bw.addColorStop(0, dag ? "#f4f0e8" : "#cfc5b5"); bw.addColorStop(1, dag ? "#e6e0d5" : "#a99d8c"); P(FL, FT, FR - FL, FB - FT, bw);
+  g.fillStyle = dag ? "rgba(90,76,58,.16)" : "rgba(20,15,10,.25)"; g.fillRect(FL, FT, FR - FL, 8);
+
+  // glaswand naar de tuin
+  const dw = (FR - FL) * .655, dL = VX - dw / 2, dR = VX + dw / 2, dT = 138, dB = FB;
+  g.fillStyle = dag ? "#e9e4da" : "#b3a898"; g.fillRect(FL, FT, dL - FL, FB - FT); g.fillRect(dR, FT, FR - dR, FB - FT);
+  g.fillStyle = dag ? "rgba(255,255,255,.25)" : "rgba(255,235,205,.06)"; g.fillRect(dL - 4, dT, 4, dB - dT); g.fillRect(dR, dT, 4, dB - dT);
+  // tuin
+  g.save(); g.beginPath(); g.rect(dL, dT, dR - dL, dB - dT); g.clip();
+  const hz = dT + (dB - dT) * .52;
+  let sg = g.createLinearGradient(0, dT, 0, hz); if (dag) { sg.addColorStop(0, "#8fb9e8"); sg.addColorStop(.7, "#cfe2f4"); sg.addColorStop(1, "#eef4f8"); } else { sg.addColorStop(0, "#2f3f74"); sg.addColorStop(.55, "#5d5f97"); sg.addColorStop(.88, "#b07e88"); sg.addColorStop(1, "#d99a6b"); } g.fillStyle = sg; g.fillRect(dL, dT, dR - dL, hz - dT);
+  if (dag) { const q = g.createRadialGradient(dL + (dR - dL) * .72, dT + 50, 4, dL + (dR - dL) * .72, dT + 50, 110); q.addColorStop(0, "rgba(255,250,220,.9)"); q.addColorStop(1, "rgba(255,250,220,0)"); g.fillStyle = q; g.fillRect(dL, dT, dR - dL, hz - dT); }
+  let lg = g.createLinearGradient(0, hz, 0, dB); if (dag) { lg.addColorStop(0, "#769a4c"); lg.addColorStop(1, "#507235"); } else { lg.addColorStop(0, "#3c5632"); lg.addColorStop(1, "#263a22"); } g.fillStyle = lg; g.fillRect(dL, hz, dR - dL, dB - hz);
+  g.fillStyle = dag ? "#55763a" : "#243a22"; for (let i = 0; i < 14; i++) { const x = dL + (i / 13) * (dR - dL), r = 14 + rnd() * 16; g.beginPath(); g.ellipse(x, hz + 2, r, r * .55, 0, Math.PI, 0); g.fill(); }
+  for (const k of [0, 1]) { const x0 = k ? dR - 62 : dL, f = k ? 1 : -1; for (let i = 0; i < 9; i++) { const x = x0 + f * i * 7; g.fillStyle = dag ? `rgb(${132 - i * 3},${100 - i * 2},${68 - i})` : `rgb(${72 - i},${54 - i},${40 - i})`; g.fillRect(x, hz - 96 - i * .8, f * 7, dB - hz + 96); } }
+  if (!dag) for (const u of [.18, .82]) { const q = g.createRadialGradient(dL + (dR - dL) * u, dB - 22, 2, dL + (dR - dL) * u, dB - 22, 55); q.addColorStop(0, "rgba(255,190,110,.7)"); q.addColorStop(1, "rgba(255,190,110,0)"); g.fillStyle = q; g.fillRect(dL, dB - 90, dR - dL, 90); }
+  g.restore();
+
+  // kozijn en deurpanelen
+  const fw = 9, n = S.deur === "schuif" ? 2 : 4, pw = (dR - dL - fw * 2) / n;
+  const kader = (x, y, w, h) => { g.fillStyle = kozijn; g.fillRect(x, y, w, h); if (hex === "#ffffff") { g.strokeStyle = "rgba(70,75,80,.4)"; g.lineWidth = 1.2; g.strokeRect(x + .6, y + .6, w - 1.2, h - 1.2); } };
+  kader(dL, dT, dR - dL, fw); kader(dL, dB - fw, dR - dL, fw); kader(dL, dT, fw, dB - dT); kader(dR - fw, dT, fw, dB - dT);
+  for (let i = 1; i < n; i++) kader(dL + fw + i * pw - fw / 2, dT, fw, dB - dT);
+  // glans over glas
+  g.save(); g.beginPath(); g.rect(dL + fw, dT + fw, dR - dL - fw * 2, dB - dT - fw * 2); g.clip();
+  let gl = g.createLinearGradient(dL, dT, dR, dB); gl.addColorStop(0, dag ? "rgba(255,255,255,.16)" : "rgba(190,210,255,.08)"); gl.addColorStop(.45, "rgba(255,255,255,.02)"); gl.addColorStop(1, "rgba(20,30,45,.12)"); g.fillStyle = gl; g.fillRect(dL, dT, dR - dL, dB - dT);
+  g.fillStyle = "rgba(255,255,255,.09)"; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(dL + 60 + i * 120, dT); g.lineTo(dL + 100 + i * 120, dT); g.lineTo(dL + 30 + i * 120, dB); g.lineTo(dL - 10 + i * 120, dB); g.fill(); }
+  g.restore();
+  // gordijnen
+  for (const k of [0, 1]) {
+    const x0 = k ? dR - 66 : dL, dir = k ? -1 : 1;
+    for (let i = 0; i < 10; i++) {
+      const x = x0 + dir * i * 6.6, a = .42 + .47 * (.5 + .5 * Math.sin(i * 1.7 + .6));
+      let cg2 = g.createLinearGradient(x, 0, x + dir * 6.6, 0); cg2.addColorStop(0, dag ? `rgba(226,223,217,${a})` : `rgba(196,186,174,${a})`); cg2.addColorStop(.5, dag ? `rgba(248,246,242,${a})` : `rgba(214,202,186,${a})`); cg2.addColorStop(1, dag ? `rgba(196,192,185,${a})` : `rgba(160,150,138,${a})`); g.fillStyle = cg2; g.fillRect(Math.min(x, x + dir * 6.6), dT + 8, 6.8, dB - dT - 6);
+    }
+    g.fillStyle = dag ? "rgba(200,197,191,.9)" : "rgba(150,140,128,.9)"; g.fillRect(Math.min(x0, x0 + dir * 66), dT, 66, 7);
+  }
+  // handgrepen
+  g.fillStyle = "#c9cdd0"; g.fillRect(VX - 8, 410, 3.5, 26); g.fillRect(VX + 5, 410, 3.5, 26);
+
+  // hulpfuncties voor de zijwanden
+  const wallPt = (side, t, frac) => { const x = side < 0 ? 128 * t : 896 - 128 * t, bot = 756 - 218 * t, top = 112 * t, y = bot - frac * (bot - top); return [x, y]; };
+  const wquad = (side, t1, t2, f1, f2, fill, stroke) => {
+    const pts = [wallPt(side, t1, f1), wallPt(side, t2, f1), wallPt(side, t2, f2), wallPt(side, t1, f2)];
+    path(pts); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.4; g.stroke(); }
+    return pts;
+  };
+  const ws = dag ? "rgba(70,60,48,.45)" : "rgba(20,14,10,.55)";
+
+  // verwarming
+  if (verw === "radiatoren") {
+    for (const side of [-1, 1]) {
+      const t1 = .34, t2 = .72, f1 = .16, f2 = .64;
+      let rgrad = g.createLinearGradient(...wallPt(side, t1, f1), ...wallPt(side, t2, f1)); rgrad.addColorStop(0, dag ? "#ffffff" : "#d8d3cb"); rgrad.addColorStop(1, dag ? "#e3dfd8" : "#b9b2a8");
+      wquad(side, t1, t2, f1, f2, rgrad, ws);
+      g.strokeStyle = dag ? "rgba(120,118,112,.45)" : "rgba(50,46,40,.5)"; g.lineWidth = 1;
+      for (let i = 1; i < 15; i++) { const t = lerp(t1, t2, i / 15), a = wallPt(side, t, f1 + .025), b = wallPt(side, t, f2 - .025); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+      // leidingen en kraan
+      g.strokeStyle = dag ? "#b9bcbe" : "#8a8782"; g.lineWidth = 2.6;
+      const p1 = wallPt(side, lerp(t1, t2, .12), f1), p2 = wallPt(side, lerp(t1, t2, .88), f1), d1 = wallPt(side, lerp(t1, t2, .12), 0), d2 = wallPt(side, lerp(t1, t2, .88), 0);
+      g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(d1[0], d1[1]); g.moveTo(p2[0], p2[1]); g.lineTo(d2[0], d2[1]); g.stroke();
+      g.fillStyle = dag ? "#d8dadc" : "#a7a5a0"; const v = wallPt(side, lerp(t1, t2, .1), f1 - .045); g.beginPath(); g.arc(v[0], v[1], 4, 0, 7); g.fill();
+    }
+  } else if (verw === "warmtepomp") {
+    const t1 = .3, t2 = .82, f1 = .72, f2 = .93;
+    let hg = g.createLinearGradient(...wallPt(1, t1, f2), ...wallPt(1, t2, f1)); hg.addColorStop(0, dag ? "#ffffff" : "#dcd7cf"); hg.addColorStop(1, dag ? "#e4e0d9" : "#bbb4a9");
+    //schaduw
+    poly([wallPt(1, t1, f1 - .02), wallPt(1, t2, f1 - .02), wallPt(1, t2, f2 - .04), wallPt(1, t1, f2 - .04)], "rgba(0,0,0,.14)");
+    wquad(1, t1, t2, f1, f2, hg, ws);
+    const a = wallPt(1, t1 + .04, f1 + .04), b = wallPt(1, t2 - .04, f1 + .04); g.strokeStyle = dag ? "rgba(95,100,105,.7)" : "rgba(50,50,55,.8)"; g.lineWidth = 2.4; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    const dl = wallPt(1, t2 - .12, f2 - .045); g.fillStyle = dag ? "#5aa0c8" : "#7fd0ea"; g.beginPath(); g.arc(dl[0], dl[1], 2.6, 0, 7); g.fill();
+    wquad(1, .28, .38, .52, .64, dag ? "#ffffff" : "#cfc9c0", ws); const sc = wallPt(1, .33, .58); g.fillStyle = dag ? "#cfd8da" : "#5f8792"; g.fillRect(sc[0] - 5, sc[1] - 4, 10, 8);
+  } else { // vloerverwarming
+    const t1 = .54, t2 = .8, f1 = .06, f2 = .34;
+    wquad(-1, t1, t2, f1, f2, dag ? "#f3f1ed" : "#cfc8be", ws);
+    for (let i = 0; i < 6; i++) { const t = lerp(t1, t2, (i + .7) / 6.7), a = wallPt(-1, t, f1 + .03), b = wallPt(-1, t, f2 - .03); g.strokeStyle = i % 2 ? (dag ? "#c96a4f" : "#a8503d") : (dag ? "#5b86a8" : "#52718c"); g.lineWidth = 2.6; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    g.strokeStyle = dag ? "#bdc0c2" : "#8b8984"; g.lineWidth = 2.1; for (const t of [t1 + .04, t2 - .04]) { const a = wallPt(-1, t, f1), b = wallPt(-1, t, 0); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+    wquad(-1, .2, .3, .52, .65, dag ? "#ffffff" : "#cfc9c0", ws); const sc = wallPt(-1, .25, .585); g.fillStyle = dag ? "#cfd8da" : "#5f8792"; g.fillRect(sc[0] - 5, sc[1] - 4, 10, 8);
+    // thermostaat rechts
+    wquad(1, .24, .33, .54, .65, dag ? "#fbfbfa" : "#d6d0c7", ws); const ts = wallPt(1, .285, .595); g.fillStyle = dag ? "#9fb3b9" : "#5f8792"; g.fillRect(ts[0] - 5, ts[1] - 5, 10, 10);
+  }
+
+  // plafondverlichting
+  const CP = (u, q) => { const xl = lerp(cNear(FL), FL, q), xr = lerp(cNear(FR), FR, q), y = lerp(0, FT, q); return [lerp(xl, xr, u), y]; };
+  const lampPlek = verlicht === "bright-spot" ? [[.34, .48], [.66, .48]] : verlicht === "spots" ? [[.2, .3], [.5, .3], [.8, .3], [.2, .62], [.5, .62], [.8, .62]] : [[.24, .36], [.76, .36], [.24, .66], [.76, .66]];
+  const glowC = verlicht === "dimbaar" ? "255,190,120" : verlicht === "bright-spot" ? "255,246,225" : "255,224,177";
+  const gloed = dag ? .28 : 1, r0 = verlicht === "bright-spot" ? 15 : 8;
+  lampPlek.forEach(([u, q], i) => {
+    const [x, y] = CP(u, q), r = r0 * (1 - .42 * q), ry = r * .52, rx = r * 1.18;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rx * 4.2); gr.addColorStop(0, `rgba(${glowC},${.5 * gloed})`); gr.addColorStop(.35, `rgba(${glowC},${.16 * gloed})`); gr.addColorStop(1, `rgba(${glowC},0)`); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, rx * 4.2, ry * 4.2, 0, 0, 7); g.fill();
+    g.fillStyle = dag ? "#e5e0d7" : "#9d958a"; g.beginPath(); g.ellipse(x, y, rx + 3, ry + 1.8, 0, 0, 7); g.fill();
+    g.fillStyle = dag ? (verlicht === "dimbaar" ? "#fff1d8" : "#fff8e8") : verlicht === "dimbaar" ? "#ffc98a" : "#ffeccb"; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill();
+    if (!dag) { let q2 = g.createRadialGradient(x, y, 0, x, y, rx * 1.9); q2.addColorStop(0, `rgba(${glowC},.95)`); q2.addColorStop(1, `rgba(${glowC},0)`); g.fillStyle = q2; g.beginPath(); g.ellipse(x, y, rx * 1.9, ry * 1.9, 0, 0, 7); g.fill(); }
+  });
+  if (verlicht === "dimbaar") { // dimmer op de muur
+    wquad(-1, .17, .28, .52, .69, dag ? "#f7f5f1" : "#d4cdc3", ws);
+    const c = wallPt(-1, .225, .605); g.fillStyle = dag ? "#3d4348" : "#2c3033"; g.beginPath(); g.arc(c[0], c[1], 6.5, 0, 7); g.fill(); g.strokeStyle = dag ? "#8a9196" : "#6d7479"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(c[0] + 4, c[1] - 3); g.stroke();
+  }
+  // avond: warme gloed over het interieur
+  if (!dag) { let q = g.createRadialGradient(448, 300, 40, 448, 380, 520); q.addColorStop(0, `rgba(255,${verlicht === "dimbaar" ? 170 : 198},110,.12)`); q.addColorStop(1, "rgba(30,20,35,.26)"); g.fillStyle = q; g.fillRect(0, 0, 896, 756); }
+  g.restore();
+}
+
+function tekenMaten() {
+  const d = $("#dims"); if (!dims || S.binnen) { d.innerHTML = ""; return; }
+  const l = kx(102), r = kx(812), t = ky(320), y = 631, hx = l - 14;
+  const lijn = (a, b, c, e) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${e}"/>`;
+  const chip = (x, y, s) => `<rect x="${x - 26}" y="${y - 9}" width="52" height="18" rx="9"/><text x="${x}" y="${y + 3.6}">${s} m</text>`;
+  d.innerHTML = lijn(l, y, r, y) + lijn(l, y - 6, l, y + 6) + lijn(r, y - 6, r, y + 6)
+    + lijn(hx, t, hx, 614) + lijn(hx - 6, t, hx + 6, t) + lijn(hx - 6, 614, hx + 6, 614)
+    + lijn(r + 2, t - 3, r - 46, t - 47) + lijn(r - 3, t + 2, r + 7, t - 8) + lijn(r - 51, t - 42, r - 41, t - 52)
+    + chip((l + r) / 2, y, m(S.breedte)) + chip(Math.max(28, hx), (t + 614) / 2 - 40, m(S.hoogte)) + chip(r - 22, t - 25, m(S.diepte));
+}
+function pasAan() { // foto vult het vlak (cover); de binnenkant-illustratie past helemaal in het vlak
+  const s = $("#stage"), w = s.clientWidth, h = s.clientHeight, b = S.binnen, k = b ? Math.min(w / 896, h / 756) : Math.max(w / 896, h / 756), p = $("#photo").style;
+  s.classList.toggle("bin", b); s.classList.toggle("avond", !S.dag);
+  p.width = 896 * k + "px"; p.height = 756 * k + "px"; p.left = (w - 896 * k) / 2 + "px"; p.top = (b ? (h - 756 * k) / 2 : (h - 756 * k) * .72) + "px";
+}
+new ResizeObserver(pasAan).observe($("#stage")); pasAan();
+
+/* ---------- 360°: rond.js en three.js worden pas geladen als ze nodig zijn ---------- */
+let rondKlaar = null, hintTimer;
+const script = src => new Promise((ok, nee) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); nee(new Error(src)); }; document.head.append(s); });
+const hintWeg = () => { clearTimeout(hintTimer); $("#hint").classList.remove("show"); };
+const laadRond = () => rondKlaar ||= (async () => {
+  if (!window.THREE) await script("vendor/three.min.js");
+  if (!THREE.OrbitControls) await script("vendor/OrbitControls.js");
+  if (!window.Rond) await script("rond.js");
+  try { Rond.start($("#rond"), hintWeg); } catch (e) { $("#rond").replaceChildren(); e.webgl = true; throw e; }
+})().catch(e => { rondKlaar = null; throw e; });
+async function toonRond() {
+  const k = $("#trond"), st = $("#stage"); k.setAttribute("aria-pressed", S.rond);
+  if (!S.rond) { if (st.classList.contains("in3d")) { st.classList.remove("in3d"); Rond.uit(); hintWeg(); } return; }
+  k.classList.add("bezig");
+  try { await laadRond(); } catch (e) { k.classList.remove("bezig"); if (S.rond) { S.rond = false; toon(); melding(e.webgl ? "360° werkt niet in deze browser. Je ziet de foto." : "De 360°-weergave kon niet worden geladen. Probeer het opnieuw."); } return; }
+  k.classList.remove("bezig"); if (!S.rond) return;
+  Rond.zet(S, dims ? [m(S.breedte) + " m", m(S.diepte) + " m", m(S.hoogte) + " m"] : null);
+  if (!st.classList.contains("in3d")) { st.classList.add("in3d"); Rond.aan(); $("#hint").classList.add("show"); clearTimeout(hintTimer); hintTimer = setTimeout(hintWeg, 6000); }
+}
+
+/* ---------- opslaan & delen ---------- */
+const pak = () => btoa(JSON.stringify({ ...S })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function lees(t) {
+  try {
+    const o = JSON.parse(atob(t.replace(/-/g, "+").replace(/_/g, "/"))), n = start();
+    for (const k in C.maten) if (Number.isFinite(+o[k])) n[k] = klem(k, +o[k]);
+    for (const g of GROEPEN) if (typeof o[g] === "string" && C[g].some(x => x.id === o[g])) n[g] = o[g];
+    if (Array.isArray(o.opties)) n.opties = C.opties.map(x => x.id).filter(x => o.opties.includes(x));
+    n.dag = !!o.dag; n.rond = !!o.rond; n.binnen = !!o.binnen;
+    if (o.site) { n.site.entree = !!o.site.entree; n.site.doorbraak = !!o.site.doorbraak; n.site.postcode = o.site.postcode || ""; }
+    n.lang = o.lang === "en" ? "en" : "nl"; S = n; return true;
+  } catch (e) { return false; }
+}
+const klem = (k, v) => { const o = C.maten[k]; return +(Math.min(o.max, Math.max(o.min, Math.round((v - o.min) / o.stap) * o.stap + o.min))).toFixed(2); };
+const link = () => location.href.split("#")[0] + "#" + pak();
+const bewaar = () => { try { localStorage.setItem("aanbouw", pak()); return true; } catch (e) { return false; } };
+
+/* ---------- vensters ---------- */
+const dlg = $("#dlg");
+const open = h => { dlg.innerHTML = `<button class="x" aria-label="Sluiten">×</button>` + h; if (!dlg.open) dlg.showModal(); };
+dlg.addEventListener("click", e => { if (e.target === dlg || e.target.closest(".x,[data-dicht]")) dlg.close(); });
+let tt; function melding(t, knop, f) { const e = $("#toast"); e.textContent = t; if (knop) { const b = document.createElement("button"); b.textContent = knop; b.onclick = () => { e.classList.remove("show"); f(); }; e.append(b); } e.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("show"), knop ? 6000 : 3500); }
+const tabel = () => `<div class="lines">${regels().map(r => `<div><span>${esc(r[0])}</span><span>${r[1] ? euro(r[1]) : "inbegrepen"}</span></div>`).join("")}<div><span>Totaal incl. montage</span><span>${euro(totaal())}</span></div></div>`;
+
+$("#delen").onclick = () => {
+  const ok = bewaar(), l = link(), t = encodeURIComponent("Bekijk mijn aanbouw: " + l);
+  history.replaceState(null, "", "#" + pak());
+  open(`<h2 id="dlgT">Opslaan &amp; delen</h2><p>${ok ? "Je ontwerp is bewaard in deze browser. " : ""}Met de link opent iedereen precies dit ontwerp.</p>
+    <div class="link"><input readonly aria-label="Link naar je ontwerp" value="${esc(l)}"><button class="btn pri" id="kopieer">Kopieer link</button></div>
+    <div class="acts"><a class="btn sec2" target="_blank" rel="noopener" href="https://wa.me/?text=${t}">WhatsApp</a><a class="btn sec2" href="mailto:?subject=Mijn%20aanbouw&body=${t}">E-mail</a><button class="btn sec2" id="foto">Afbeelding downloaden</button></div>`);
+  $("#kopieer").onclick = async e => { const i = dlg.querySelector("input"); i.select(); try { await navigator.clipboard.writeText(l); } catch (x) { document.execCommand("copy"); } e.target.textContent = "Gekopieerd"; };
+  $("#foto").onclick = () => { try { const a = document.createElement("a"); a.href = S.rond && $("#stage").classList.contains("in3d") ? Rond.foto() : view.toDataURL("image/jpeg", .92); a.download = "mijn-aanbouw.jpg"; a.click(); } catch (e) { dlg.close(); melding("Downloaden werkt zodra de pagina op een website of lokale server staat."); } };
+};
+$("#offerte").onclick = () => {
+  const l = T[S.lang];
+  open(`<h2 id="dlgT">${l.title}</h2><p>Dit is jouw samenstelling. Vul je gegevens in voor een offerte op maat.</p>${tabel()}
+  <form class="form" id="form">
+    <label>${l.naam}<input name="naam" required autocomplete="name"></label>
+    <label>${l.email}<input name="email" type="email" required autocomplete="email"></label>
+    <label>${l.telefoon}<input name="telefoon" type="tel" autocomplete="tel"></label>
+    ${S.lang === "nl" ? '<label>Postcode<input name="postcode" required autocomplete="postal-code" pattern="[1-9][0-9]{3} ?[A-Za-z]{2}" title="Bijvoorbeeld 1234 AB"></label>' : '<label>Postcode<input name="postcode" required autocomplete="postal-code" pattern="[1-9][0-9]{3} ?[A-Za-z]{2}" title="Example 1234 AB"></label>'}
+    <label class="wide">${l.opmerkingen}<textarea name="opmerkingen" rows="3"></textarea></label>
+    <div class="sitevragen wide" style="margin-top:.4rem">
+      <h3 class="sub" style="margin-top:0">${l.sitevragen}</h3>
+      ${siteVraag("entree")}${siteVraag("doorbraak")}
+    </div>
+    <div class="wide acts" style="margin-top:.4rem"><button class="btn pri" id="stuur">${l.stuur}</button><button type="button" class="btn sec2" data-dicht>${l.terug}</button></div></form>`);
+  $("#form").onsubmit = async e => {
+    e.preventDefault();
+    const formData = Object.fromEntries(new FormData(e.target));
+    const data = { ...formData, ontwerp: { ...S }, regels: regels().map(([omschrijving, bedrag]) => ({ omschrijving, bedrag: Math.round(bedrag) })), totaal: totaal(), link: link() };
+    if (!C.offerteUrl) { const l = T[S.lang]; return open(`<h2 id="dlgT">${l.test}</h2><p>De aanvraag is compleet, maar er is nog geen ontvangstadres ingesteld. Vul <b>offerteUrl</b> in config.js in om aanvragen te ontvangen.</p><button class="btn pri" data-dicht>Sluiten</button>`); }
+    const k = $("#stuur"); k.disabled = true; k.textContent = "Bezig…";
+    try { const r = await fetch(C.offerteUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }); if (!r.ok) throw r; const l = T[S.lang]; open(`<h2 id="dlgT">${l.verzonden}</h2><p>We nemen contact met je op via ${esc(data.email)}.</p><button class="btn pri" data-dicht>Sluiten</button>`); }
+    catch (x) { k.disabled = false; k.textContent = "OFFERTE AANVRAGEN"; const l = T[S.lang]; melding(l.fout); }
+  };
+};
+
+/* ---------- bediening ---------- */
+const scr = $("#scroll"), mobiel = () => innerWidth <= 900;
+function naar(id) {
+  const s = $("#sec-" + id);
+  if (mobiel()) scrollTo({ top: s.getBoundingClientRect().top + scrollY - $("#stage").offsetHeight, behavior: "smooth" });
+  else scr.scrollTo({ top: s.offsetTop, behavior: "smooth" });
+  s.classList.remove("flash"); void s.offsetWidth; s.classList.add("flash");
+}
+function stap() {
+  const lijn = mobiel() ? $("#stage").offsetHeight + 140 : scr.getBoundingClientRect().top + 170;
+  const eind = mobiel() ? innerHeight + scrollY >= document.documentElement.scrollHeight - 4 : scr.scrollTop + scr.clientHeight >= scr.scrollHeight - 4;
+  let n = 0;
+  STAPPEN.forEach(([, s], i) => { const el = $("#sec-" + s); if (el && el.getBoundingClientRect().top < lijn) n = i; });
+  if (eind && (mobiel() ? document.documentElement.scrollHeight > innerHeight + 8 : scr.scrollHeight > scr.clientHeight + 8)) n = STAPPEN.length - 1;
+  $$("#steps button").forEach((b, i) => { b.classList.toggle("on", i === n); if (i === n) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); });
+  const p = mobiel() ? scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight) : scr.scrollTop / Math.max(1, scr.scrollHeight - scr.clientHeight);
+  $("#progress").style.transform = `scaleX(${Math.max(0, Math.min(1, p || 0))})`;
+}
+scr.addEventListener("scroll", stap, { passive: true }); addEventListener("scroll", stap, { passive: true }); addEventListener("resize", stap);
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.naar) return naar(b.dataset.naar);
+  if (b.dataset.g) {
+    const g = b.dataset.g, id = b.dataset.id;
+    if (g === "type") { if (S.type !== id) Object.assign(S, { type: id }, get("type", id).kies); }
+    else { if (g === "gevel" && S.type === "serre") { S.type = "steen"; if (S.dak === "glas") S.dak = "licht"; } S[g] = id; }
+    toon();
+    if (S.rond) { if (window.Rond && $("#stage").classList.contains("in3d")) Rond.kijk(g); }
+    else if (g === "dak" && id !== "glas") melding(id === "licht" ? "De lichtstraat ligt op het dak en is van voren niet te zien." : "Van voren zie je geen verschil met dit dak.", "Bekijk in 360°", async () => { S.rond = true; toon(); try { await laadRond(); Rond.kijk("dak"); } catch (x) {} });
+  }
+  if (b.dataset.optie) { const o = b.dataset.optie; S.opties = heeft(o) ? S.opties.filter(x => x !== o) : [...S.opties, o]; toon(); }
+  if (b.id === "reset") { S = { ...start(), rond: S.rond }; try { localStorage.removeItem("aanbouw"); } catch (x) {} history.replaceState(null, "", location.href.split("#")[0]); toon(); mobiel() ? scrollTo({ top: 0 }) : scr.scrollTo({ top: 0 }); }
+  if (b.dataset.site) {
+    const site = b.dataset.site;
+    S.site[site] = b.dataset.waarde != null ? b.dataset.waarde === "1" : !S.site[site];
+    toon();
+  }
+});
+// pijltjestoetsen binnen een keuzegroep
+document.addEventListener("keydown", e => {
+  const b = e.target.closest?.('[role="radio"]'), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!b || !d) return;
+  e.preventDefault(); const l = $$(`[data-g="${b.dataset.g}"]`), n = l[(l.indexOf(b) + d + l.length) % l.length]; n.focus(); n.click();
+});
+function maatInvoer(e) {
+  const t = e.target, k = t.dataset?.maat; if (!k) return;
+  if (t.type === "range") { S[k] = klem(k, +t.value); toon(); }
+  else if (e.type === "change") { const v = parseFloat(t.value.replace(",", ".")); if (Number.isFinite(v)) S[k] = klem(k, v > 20 ? v / 100 : v); t.blur(); toon(); }
+}
+scr.addEventListener("input", maatInvoer); scr.addEventListener("change", maatInvoer);
+scr.addEventListener("input", e => { if (e.target.id === "site-postcode") S.site.postcode = e.target.value; });
+scr.addEventListener("focusin", e => { if (e.target.type === "text") e.target.select(); });
+scr.addEventListener("focusout", e => { const k = e.target.dataset?.maat; if (k && e.target.type === "text") setTimeout(() => e.target.value = m(S[k]) + " m"); });
+// Fotorealistisch: schone foto zonder labels en maatlijnen; nogmaals klikken zet de labels terug
+$("#tfoto").onclick = () => { if (S.rond) { S.rond = false; return toon(); } schoon = !schoon; if (schoon) dims = false; toon(); };
+$("#trond").onclick = () => { S.rond = !S.rond; toon(); };
+$("#tbin").onclick = () => { S.binnen = !S.binnen; toon(); };
+$("#tdag").onclick = () => { S.dag = !S.dag; toon(); };
+$("#tmaat").onclick = () => { dims = !dims; toon(); };
+$("#tfull").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $("#stage").requestFullscreen?.().catch(() => melding("Volledig scherm is hier niet toegestaan.")); };
+document.addEventListener("fullscreenchange", () => $("#tfull").setAttribute("aria-pressed", !!document.fullscreenElement));
+
+function zetTaal(t) {
+  S.lang = t === "en" ? "en" : "nl";
+  document.documentElement.lang = S.lang;
+  $("#lang-nl").setAttribute("aria-pressed", S.lang === "nl");
+  $("#lang-en").setAttribute("aria-pressed", S.lang === "en");
+  bouw(); toon(); stap();
+}
+let bewaard = null; try { bewaard = localStorage.getItem("aanbouw"); } catch (e) {}
+const laadHash = () => location.hash.length > 1 && lees(location.hash.slice(1));
+if (!laadHash() && bewaard) lees(bewaard);
+$("#lang-nl").onclick = () => zetTaal("nl");
+$("#lang-en").onclick = () => zetTaal("en");
+addEventListener("hashchange", () => { if (laadHash()) zetTaal(S.lang); });
+zetTaal(S.lang);
+setTimeout(() => ["dag", "gevel-ceder-avond-lamp", "gevel-donker-avond-lamp", "gevel-stuc-avond-lamp", "kozijn-zwart-avond", "kozijn-wit-avond"].forEach(n => laad(n).catch(() => {})), 1200);
+})();
