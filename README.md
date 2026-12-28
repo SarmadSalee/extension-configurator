@@ -2,8 +2,9 @@
 
 | Versie | Adres | Map |
 |---|---|---|
-| Hoofdadres (opent v3) | https://sarmadsalee.github.io/extension-configurator/ | `index.html` |
-| v3, nieuwste versie | https://sarmadsalee.github.io/extension-configurator/v3/ | `v3/` |
+| Hoofdadres (opent v3) | https://extension-configurator.vercel.app/ | `index.html` |
+| v3 | https://extension-configurator.vercel.app/v3/ | `v3/` |
+| v4, ter goedkeuring | https://extension-configurator.vercel.app/v4/ | `v4/` |
 
-De mappen v1 en v2 zijn verwijderd. De nieuwste versie staat in `v3/` en heeft een eigen README.
-Prijzen van v3 staan in `v3/config.js`.
+De mappen v1 en v2 zijn verwijderd. v3 blijft het hoofdadres tot v4 is goedgekeurd. v4 is voor het nieuwe domein bij Hostinger: zie `hostinger/LEESMIJ.md`.
+Prijzen staan in `config.js` in de map van de versie.
